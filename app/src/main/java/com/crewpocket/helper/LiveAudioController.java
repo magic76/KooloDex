@@ -34,9 +34,6 @@ final class LiveAudioController {
         boolean sendRealtime(String payload);
         void onStatus(String text);
         void onMicrophoneLevel(double dbfs, double gateDbfs, boolean sending);
-        void onUpstreamPcm(
-                byte[] pcm, int count, double rms,
-                double noiseFloor, double gateThreshold);
         void onFailure(String message, Throwable error);
     }
 
@@ -661,7 +658,6 @@ final class LiveAudioController {
                     + "\"mimeType\":\"audio/pcm;rate=16000\","
                     + "\"data\":\"" + encoded + "\"}}}";
             if (!host.sendRealtime(payload)) throw new Exception("audio send failed");
-            host.onUpstreamPcm(pcm, count, rms, noiseFloor, gateThreshold);
             return true;
         } catch (Exception error) {
             host.onFailure("麥克風串流失敗：" + error.getMessage(), error);
