@@ -8005,7 +8005,7 @@ final class NativeGeminiLiveClient {
         targetVerified = true;
 
         CommitGuard.Result commitDecision = CommitGuard.evaluate(
-                delegatedSendAuthorized,
+                userActionScope.canSend(),
                 !loopSend && userActionScope.isMessageCommitDispatched(),
                 targetVerificationRequired,
                 targetVerified,
