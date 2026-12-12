@@ -67,62 +67,14 @@ final class LiveToolCatalog {
                 "METADATA FALLBACK for the latest explicit user-selected region. The frozen visual crop has already been sent to you. If the crop itself answers the user's question, answer directly and DO NOT call this tool. Call only when selected text/package/bounds metadata is actually needed. Never treat crop coordinates as phone coordinates; phone execution still uses semantic Runtime actions and normal verification."));
 
         tools.put(new JSONObject().put("name", "read_web_page").put("description",
-                "Read a public http/https webpage as plain text for understanding or Notebook enrichment. Use this when the user explicitly asks to parse/summarize a URL, including a URL from get_selected_region. No JS, cookies, authentication, localhost, or private-network destinations.")
+                "Read a public http/https webpage as plain text for understanding. Use this when the user explicitly asks to parse/summarize a URL, including a URL from get_selected_region. No JS, cookies, authentication, localhost, or private-network destinations.")
                 .put("parameters", new JSONObject().put("type", "OBJECT")
                         .put("properties", new JSONObject()
                                 .put("url", new JSONObject().put("type", "STRING")
                                         .put("description", "Public http/https URL to read")))
                         .put("required", new JSONArray().put("url"))));
-        tools.put(new JSONObject().put("name", "create_note").put("description",
-                "Save persistent Crew Notebook content only when the user explicitly asks to remember/note it. Visible UI fields belong to phone_action(TYPE), not Notebook. App-operation knowledge belongs to remember_app_guidance. Do not invent missing note content.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("title", new JSONObject().put("type", "STRING"))
-                                .put("content", new JSONObject().put("type", "STRING"))
-                                .put("source_url", new JSONObject().put("type", "STRING"))
-                                .put("tags", new JSONObject().put("type", "ARRAY")
-                                        .put("items", new JSONObject().put("type", "STRING"))))
-                        .put("required", new JSONArray()
-                                .put("title")
-                                .put("content"))));
-        tools.put(new JSONObject().put("name", "update_note").put("description",
-                "Update an existing Crew Notebook note. Use only when the user clearly asks to modify/append/organize an existing note.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("note_id", new JSONObject().put("type", "STRING"))
-                                .put("title", new JSONObject().put("type", "STRING"))
-                                .put("content", new JSONObject().put("type", "STRING"))
-                                .put("source_url", new JSONObject().put("type", "STRING"))
-                                .put("tags", new JSONObject().put("type", "ARRAY")
-                                        .put("items", new JSONObject().put("type", "STRING"))))
-                        .put("required", new JSONArray().put("note_id"))));
-        tools.put(new JSONObject().put("name", "get_note").put("description",
-                "Read one Crew Notebook note by note_id.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("note_id", new JSONObject().put("type", "STRING")))
-                        .put("required", new JSONArray().put("note_id"))));
-        tools.put(new JSONObject().put("name", "search_notes").put("description",
-                "Search the user's explicit Crew Notebook by title, content, source URL, or tag. Use this for questions such as '我之前是不是記過...' instead of guessing from conversation memory.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("query", new JSONObject().put("type", "STRING"))
-                                .put("limit", new JSONObject().put("type", "NUMBER")))
-                        .put("required", new JSONArray().put("query"))));
-        tools.put(new JSONObject().put("name", "list_notes").put("description",
-                "List recent Crew Notebook notes with short previews.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("limit", new JSONObject().put("type", "NUMBER")))));
-        tools.put(new JSONObject().put("name", "delete_note").put("description",
-                "Delete one Crew Notebook note ONLY when the user explicitly asks to delete that note.")
-                .put("parameters", new JSONObject().put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("note_id", new JSONObject().put("type", "STRING")))
-                        .put("required", new JSONArray().put("note_id"))));
-
         tools.put(new JSONObject().put("name", "remember_app_guidance").put("description",
-                "Store reusable operational guidance for the CURRENT foreground App only when the user explicitly asks Crew to learn/remember it. This is guidance, never authorization or executable code. Do not store personal facts, message text, credentials, OTPs, payment data, or Notebook content.")
+                "Store reusable operational guidance for the CURRENT foreground App only when the user explicitly asks Crew to learn/remember it. This is guidance, never authorization or executable code. Do not store personal facts, message text, credentials, OTPs, payment data, or private note content.")
                 .put("parameters", new JSONObject().put("type", "OBJECT")
                         .put("properties", new JSONObject()
                                 .put("title", new JSONObject().put("type", "STRING")
@@ -385,11 +337,6 @@ final class LiveToolCatalog {
                 || "inspect_ui".equals(name)
                 || "inspect_runtime_trace".equals(name)
                 || "get_recovery_options".equals(name)
-                // 0103: Crew Notebook is a first-class normal-mode capability.
-                // Keep the surface intentionally small: create/search/list only.
-                || "create_note".equals(name)
-                || "search_notes".equals(name)
-                || "list_notes".equals(name)
                 || "remember_app_guidance".equals(name)
                 || "list_app_guidance".equals(name)
                 || "wait_then_action".equals(name)

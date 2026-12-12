@@ -81,11 +81,6 @@
             android:exported="false" />
 
         <activity
-            android:name=".NotebookActivity"
-            android:screenOrientation="portrait"
-            android:exported="false" />
-
-        <activity
             android:name=".AppPlaybookActivity"
             android:screenOrientation="portrait"
             android:exported="true">

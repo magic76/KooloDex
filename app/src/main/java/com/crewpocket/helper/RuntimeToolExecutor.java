@@ -12,20 +12,17 @@ import org.json.JSONObject;
  */
 final class RuntimeToolExecutor {
     private final Context appContext;
-    private final NotebookToolHandler notebookToolHandler;
     private final LiveVisionController visionController;
     private final PhoneRuntimeExecutor phoneRuntimeExecutor;
 
     RuntimeToolExecutor(
             Context appContext,
-            NotebookToolHandler notebookToolHandler,
             LiveVisionController visionController,
             PhoneRuntimeExecutor phoneRuntimeExecutor) {
         if (appContext == null) {
             throw new IllegalArgumentException("appContext required");
         }
         this.appContext = appContext.getApplicationContext();
-        this.notebookToolHandler = notebookToolHandler;
         this.visionController = visionController;
         this.phoneRuntimeExecutor = phoneRuntimeExecutor;
     }
@@ -41,9 +38,6 @@ final class RuntimeToolExecutor {
         }
         if ("take_screenshot".equals(name)) {
             return captureAndSendScreen();
-        }
-        if (NotebookToolHandler.handles(name)) {
-            return notebookToolHandler.execute(name, safeArgs);
         }
         if ("schedule_reminder".equals(name)) {
             return scheduleReminder(safeArgs);
