@@ -36,26 +36,19 @@ final class ToolExecutionCoordinator {
     }
 
     private final RuntimeToolExecutor runtimeToolExecutor;
-    private final DeckRuntimeController deckRuntimeController;
     private final Host host;
 
     ToolExecutionCoordinator(
             RuntimeToolExecutor runtimeToolExecutor,
-            DeckRuntimeController deckRuntimeController,
             Host host) {
         if (runtimeToolExecutor == null) {
             throw new IllegalArgumentException(
                     "runtimeToolExecutor required");
         }
-        if (deckRuntimeController == null) {
-            throw new IllegalArgumentException(
-                    "deckRuntimeController required");
-        }
         if (host == null) {
             throw new IllegalArgumentException("host required");
         }
         this.runtimeToolExecutor = runtimeToolExecutor;
-        this.deckRuntimeController = deckRuntimeController;
         this.host = host;
     }
 
@@ -133,9 +126,6 @@ final class ToolExecutionCoordinator {
         }
         if ("stop_conversation_loop".equals(name)) {
             return host.stopConversationLoop(safeArgs);
-        }
-        if (deckRuntimeController.handles(name)) {
-            return deckRuntimeController.execute(name, safeArgs);
         }
 
         return new JSONObject()

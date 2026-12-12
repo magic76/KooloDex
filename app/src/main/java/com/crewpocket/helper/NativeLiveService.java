@@ -932,7 +932,6 @@ public class NativeLiveService extends Service {
         CorrectionLearningRuntime.init(this);
         wakeAcknowledgement = new WakeAcknowledgement(this);
         alwaysOnEnabled = AppConfig.isAlwaysOnEnabled(this);
-        DeckRepository.initialize(this);
         createChannel();
         registerExternalMicMonitor();
     }
