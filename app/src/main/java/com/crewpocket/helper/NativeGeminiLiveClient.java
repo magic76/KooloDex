@@ -40,6 +40,7 @@ final class NativeGeminiLiveClient {
         void onMicrophoneLevel(double dbfs, double gateDbfs, boolean sending);
     }
     private final String voiceName;
+    private final String voiceLanguageCode;
     private volatile String noiseMode;
     private volatile int noiseSuppression;
     private final String liveTone;
@@ -180,6 +181,9 @@ final class NativeGeminiLiveClient {
                 AppConfig.getLiveModelId(this.appContext));
         this.voiceName = voiceName == null || voiceName.trim().isEmpty()
                 ? AppConfig.DEFAULT_VOICE : voiceName.trim();
+        String selectedLanguage = AppConfig.getVoiceLanguageCode(this.appContext);
+        this.voiceLanguageCode = VoiceCatalog.isValidLanguageCode(selectedLanguage)
+                ? selectedLanguage : "";
         this.noiseMode = "quiet".equals(noiseMode) || "noisy".equals(noiseMode)
                 ? noiseMode : "auto";
         this.noiseSuppression = Math.max(0, Math.min(100, noiseSuppression));
@@ -2500,6 +2504,7 @@ final class NativeGeminiLiveClient {
                 || "Tethys".equalsIgnoreCase(v) || "Ariel".equalsIgnoreCase(v)
                 || "Miranda".equalsIgnoreCase(v) || "Sycorax".equalsIgnoreCase(v)
                 || "Titania".equalsIgnoreCase(v)) return "Aoede";
+        if (VoiceCatalog.isValidVoiceName(v)) return v;
         return "Kore"; // Default fallback (Kore, Callisto, Rhea, Dione, Miranda, Galatea)
     }
 
@@ -2517,7 +2522,13 @@ final class NativeGeminiLiveClient {
                     .put("thinkingLevel", model.thinkingLevel));
         }
         String safeVoice = mapToSupportedVoice(voiceName);
-        generation.put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", safeVoice))));
+        JSONObject speechConfig = new JSONObject().put("voiceConfig",
+                new JSONObject().put("prebuiltVoiceConfig",
+                        new JSONObject().put("voiceName", safeVoice)));
+        if (VoiceCatalog.isValidLanguageCode(voiceLanguageCode)) {
+            speechConfig.put("languageCode", voiceLanguageCode);
+        }
+        generation.put("speechConfig", speechConfig);
         setup.put("generationConfig", generation);
 
         // 0097: Gemini server VAD is the speech/turn authority. Android keeps

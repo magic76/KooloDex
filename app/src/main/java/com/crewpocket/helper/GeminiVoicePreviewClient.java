@@ -33,6 +33,10 @@ final class GeminiVoicePreviewClient {
     private GeminiVoicePreviewClient() { }
 
     static void play(Context context, String voiceName) {
+        play(context, voiceName, "");
+    }
+
+    static void play(Context context, String voiceName, String languageCode) {
         if (context == null || !isSupported(voiceName)) return;
         final Context app = context.getApplicationContext();
         final String apiKey = AppConfig.getGeminiApiKey(app);
@@ -45,6 +49,8 @@ final class GeminiVoicePreviewClient {
         final long id;
         synchronized (LOCK) { stopLocked(); id = ++sessionId; }
         final String voice = canonical(voiceName);
+        final String locale = VoiceCatalog.isValidLanguageCode(languageCode)
+                ? languageCode.trim() : "";
         OkHttpClient client = new OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS)
                 .pingInterval(10, TimeUnit.SECONDS).build();
         Request request = new Request.Builder().url(URL + apiKey.trim()).build();
@@ -56,8 +62,11 @@ final class GeminiVoicePreviewClient {
                     setup.put("model", model);
                     JSONObject generation = new JSONObject();
                     generation.put("responseModalities", new JSONArray().put("AUDIO"));
-                    generation.put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject()
-                            .put("prebuiltVoiceConfig", new JSONObject().put("voiceName", voice))));
+                    JSONObject speechConfig = new JSONObject().put("voiceConfig",
+                            new JSONObject().put("prebuiltVoiceConfig",
+                                    new JSONObject().put("voiceName", voice)));
+                    if (!locale.isEmpty()) speechConfig.put("languageCode", locale);
+                    generation.put("speechConfig", speechConfig);
                     setup.put("generationConfig", generation);
                     setup.put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(
                             new JSONObject().put("text", "Repeat the user's sentence exactly. Do not add words."))));
@@ -134,8 +143,11 @@ final class GeminiVoicePreviewClient {
     }
     private static boolean isSupported(String name) { return canonical(name) != null; }
     private static String canonical(String name) {
-        if (name == null) return null;
-        for (VoiceInfo voice : VoiceCatalog.ALL_VOICES) if (voice.name.equalsIgnoreCase(name.trim())) return voice.name;
-        return null;
+        if (!VoiceCatalog.isValidVoiceName(name)) return null;
+        String clean = name.trim();
+        for (VoiceInfo voice : VoiceCatalog.ALL_VOICES) {
+            if (voice.name.equalsIgnoreCase(clean)) return voice.name;
+        }
+        return clean;
     }
 }

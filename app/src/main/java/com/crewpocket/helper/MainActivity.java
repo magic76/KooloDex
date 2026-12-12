@@ -1765,7 +1765,9 @@ public class MainActivity extends Activity
 
 
     private void playAudition(VoiceInfo voice) {
-        if (voice != null) GeminiVoicePreviewClient.play(this, voice.name);
+        if (voice != null) {
+            GeminiVoicePreviewClient.play(this, voice.name, voice.languageCode);
+        }
     }
 
     private void showCustomPromptDialog() {
@@ -2527,9 +2529,10 @@ public class MainActivity extends Activity
                 .show();
     }
 
-    private int currentFilterTab = 0; // 0: All, 1: Female, 2: Male
+    private int currentFilterTab = 0; // 0: All, 1: Female, 2: Male, 3: Neutral
 
     private void showVoicePersonaDialog() {
+        currentFilterTab = 0;
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -2537,7 +2540,7 @@ public class MainActivity extends Activity
         root.setBackgroundColor(CrewTheme.BG_PRIMARY);
 
         TextView titleView = new TextView(this);
-        titleView.setText(I18n.get(this, "語音助理音色選擇 (全 30 款)", "Select Voice Persona (30 Voices)"));
+        titleView.setText(I18n.get(this, "Gemini 4 Live 語音庫", "Gemini 4 Live Voice Library"));
         titleView.setTextSize(16);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setTextColor(CrewTheme.TEXT_PRIMARY);
@@ -2545,179 +2548,316 @@ public class MainActivity extends Activity
         root.addView(titleView);
 
         TextView subtitleView = new TextView(this);
-        subtitleView.setText(I18n.get(this, "點擊「試聽」可播放聲音，點擊卡片直接選用。", "Tap 'Preview' to listen, tap card to select."));
+        subtitleView.setText(I18n.get(this,
+                "搜尋語音名稱、語言、口音或描述；可先試聽再選用。擴充音色庫需要 API Key，離線時會顯示內建音色。",
+                "Search voice name, language, accent, or description. Preview before selecting. The expanded library needs an API key; built-in voices are shown offline."));
         subtitleView.setTextSize(11);
         subtitleView.setTextColor(CrewTheme.TEXT_SECONDARY);
-        subtitleView.setPadding(0, 0, 0, dp(12));
+        subtitleView.setPadding(0, 0, 0, dp(10));
         root.addView(subtitleView);
 
-        // Filter Tabs Row
+        final String currentVoice = AppConfig.getVoiceName(this);
+        final TextView selectedView = new TextView(this);
+        selectedView.setText(I18n.get(this, "目前音色：", "Selected voice: ")
+                + currentVoice);
+        selectedView.setTextSize(11);
+        selectedView.setTextColor(CrewTheme.TEAL_300);
+        selectedView.setPadding(0, 0, 0, dp(8));
+        root.addView(selectedView);
+
+        final LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        final android.widget.EditText searchInput = new android.widget.EditText(this);
+        searchInput.setSingleLine(true);
+        searchInput.setTextSize(13);
+        searchInput.setTextColor(CrewTheme.TEXT_PRIMARY);
+        searchInput.setHintTextColor(CrewTheme.TEXT_MUTED);
+        searchInput.setHint(I18n.get(this, "搜尋名稱、語言或風格", "Search name, language, or style"));
+        searchInput.setPadding(dp(12), dp(6), dp(12), dp(6));
+        searchInput.setBackground(CrewTheme.createCard(
+                this, CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 10));
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(
+                0, dp(42), 1f));
+        Button searchButton = new Button(this);
+        searchButton.setText(I18n.get(this, "搜尋", "Search"));
+        searchButton.setAllCaps(false);
+        searchButton.setTextSize(11);
+        searchButton.setTextColor(CrewTheme.CYAN_400);
+        LinearLayout.LayoutParams searchButtonLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+        searchButtonLp.setMargins(dp(8), 0, 0, 0);
+        searchRow.addView(searchButton, searchButtonLp);
+        root.addView(searchRow);
+
         final LinearLayout tabsRow = new LinearLayout(this);
         tabsRow.setOrientation(LinearLayout.HORIZONTAL);
-        tabsRow.setPadding(0, 0, 0, dp(10));
-
-        final String currentVoice = AppConfig.getVoiceName(this);
-        final LinearLayout listContainer = new LinearLayout(this);
-        listContainer.setOrientation(LinearLayout.VERTICAL);
-
-        final android.app.AlertDialog dialogRef[] = new android.app.AlertDialog[1];
-
-        final Runnable refreshList = new Runnable() {
-            @Override public void run() {
-                listContainer.removeAllViews();
-                for (int i = 0; i < VoiceCatalog.ALL_VOICES.length; i++) {
-                    final VoiceInfo voice = VoiceCatalog.ALL_VOICES[i];
-                    if (currentFilterTab == 1 && !voice.isFemale) continue;
-                    if (currentFilterTab == 2 && voice.isFemale) continue;
-
-                    final boolean isSelected = voice.name.equalsIgnoreCase(currentVoice);
-
-                    LinearLayout itemCard = new LinearLayout(MainActivity.this);
-                    itemCard.setOrientation(LinearLayout.HORIZONTAL);
-                    itemCard.setGravity(Gravity.CENTER_VERTICAL);
-                    itemCard.setPadding(dp(12), dp(10), dp(10), dp(10));
-                    int cardBg = isSelected ? Color.parseColor("#140D9488") : CrewTheme.BG_SURFACE;
-                    int borderCol = isSelected ? CrewTheme.TEAL_400 : CrewTheme.BORDER_SUBTLE;
-                    itemCard.setBackground(CrewTheme.createCard(MainActivity.this, cardBg, borderCol, 12));
-
-                    LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    cardLp.setMargins(0, 0, 0, dp(8));
-                    itemCard.setLayoutParams(cardLp);
-
-                    // Indicator
-                    TextView indicator = new TextView(MainActivity.this);
-                    indicator.setText(isSelected ? "●" : "○");
-                    indicator.setTextSize(14);
-                    indicator.setTextColor(isSelected ? CrewTheme.TEAL_400 : CrewTheme.TEXT_MUTED);
-                    indicator.setPadding(0, 0, dp(10), 0);
-                    itemCard.addView(indicator);
-
-                    // Text Info
-                    LinearLayout infoCol = new LinearLayout(MainActivity.this);
-                    infoCol.setOrientation(LinearLayout.VERTICAL);
-                    LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-                    infoCol.setLayoutParams(infoLp);
-
-                    LinearLayout nameBadgeRow = new LinearLayout(MainActivity.this);
-                    nameBadgeRow.setOrientation(LinearLayout.HORIZONTAL);
-                    nameBadgeRow.setGravity(Gravity.CENTER_VERTICAL);
-
-                    TextView nameView = new TextView(MainActivity.this);
-                    nameView.setText(voice.name);
-                    nameView.setTextSize(13);
-                    nameView.setTypeface(Typeface.DEFAULT_BOLD);
-                    nameView.setTextColor(isSelected ? CrewTheme.TEAL_300 : CrewTheme.TEXT_PRIMARY);
-                    nameBadgeRow.addView(nameView);
-
-                    infoCol.addView(nameBadgeRow);
-
-                    TextView descView = new TextView(MainActivity.this);
-                    descView.setText(I18n.get(MainActivity.this, voice.zhDesc, voice.enDesc));
-                    descView.setTextSize(10);
-                    descView.setTextColor(CrewTheme.TEXT_SECONDARY);
-                    descView.setPadding(0, dp(2), 0, 0);
-                    infoCol.addView(descView);
-
-                    itemCard.addView(infoCol);
-
-                    // Audition Button
-                    Button previewBtn = new Button(MainActivity.this);
-                    previewBtn.setText(I18n.get(MainActivity.this, "試聽", "Play"));
-                    previewBtn.setTextSize(11);
-                    previewBtn.setTextColor(CrewTheme.CYAN_400);
-                    previewBtn.setTypeface(Typeface.DEFAULT_BOLD);
-                    previewBtn.setAllCaps(false);
-                    previewBtn.setBackground(CrewTheme.createCard(MainActivity.this, CrewTheme.BG_PRIMARY, CrewTheme.BORDER_SUBTLE, 8));
-                    previewBtn.setPadding(dp(8), dp(4), dp(8), dp(4));
-                    previewBtn.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            playAudition(voice);
-                        }
-                    });
-
-                    LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-                    itemCard.addView(previewBtn, btnLp);
-
-                    // Click item to select
-                    itemCard.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            AppConfig.setVoiceName(MainActivity.this, voice.name);
-                            Toast.makeText(MainActivity.this, I18n.get(MainActivity.this, "已選用音色：" + voice.name, "Switched to " + voice.name), Toast.LENGTH_SHORT).show();
-                            if (dialogRef[0] != null) dialogRef[0].dismiss();
-                            recreate();
-                        }
-                    });
-
-                    listContainer.addView(itemCard);
-                }
-            }
-        };
-
-        // Tab Buttons
-        String[] tabLabels = new String[]{
-            I18n.get(this, "全部 (30)", "All (30)"),
-            I18n.get(this, "女性 (15)", "Female (15)"),
-            I18n.get(this, "男性 (15)", "Male (15)")
-        };
-
-        final Button[] tabButtons = new Button[3];
-        for (int i = 0; i < 3; i++) {
-            final int tabIdx = i;
-            Button tab = new Button(this);
-            tab.setText(tabLabels[i]);
-            tab.setTextSize(11);
-            tab.setAllCaps(false);
-            tabButtons[i] = tab;
-
-            tab.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    currentFilterTab = tabIdx;
-                    for (int j = 0; j < 3; j++) {
-                        boolean active = (j == currentFilterTab);
-                        tabButtons[j].setTextColor(active ? Color.WHITE : CrewTheme.TEXT_MUTED);
-                        tabButtons[j].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-                        tabButtons[j].setBackground(CrewTheme.createCard(MainActivity.this, active ? CrewTheme.TEAL_500 : CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 10));
-                    }
-                    refreshList.run();
-                }
-            });
-
-            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(0, dp(34), 1.0f);
-            if (i > 0) tabLp.setMargins(dp(6), 0, 0, 0);
-            tabsRow.addView(tab, tabLp);
-        }
-
-        // Initialize Tab Styles
-        for (int j = 0; j < 3; j++) {
-            boolean active = (j == currentFilterTab);
-            tabButtons[j].setTextColor(active ? Color.WHITE : CrewTheme.TEXT_MUTED);
-            tabButtons[j].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tabButtons[j].setBackground(CrewTheme.createCard(this, active ? CrewTheme.TEAL_500 : CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 10));
-        }
-
+        tabsRow.setPadding(0, dp(10), 0, dp(8));
         root.addView(tabsRow);
 
+        final TextView statusView = new TextView(this);
+        statusView.setTextSize(10);
+        statusView.setTextColor(CrewTheme.TEXT_SECONDARY);
+        statusView.setPadding(0, 0, 0, dp(6));
+        root.addView(statusView);
+
+        final LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
         ScrollView listScroll = new ScrollView(this);
         listScroll.setFillViewport(true);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340));
-        listScroll.setLayoutParams(scrollLp);
+        listScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(300)));
         listScroll.addView(listContainer);
         root.addView(listScroll);
 
-        refreshList.run();
+        final Button moreButton = new Button(this);
+        moreButton.setText(I18n.get(this, "載入更多音色", "Load more voices"));
+        moreButton.setAllCaps(false);
+        moreButton.setVisibility(View.GONE);
+        root.addView(moreButton);
+
+        final Button[] tabButtons = new Button[4];
+        final String[] tabLabels = {
+                I18n.get(this, "全部", "All"),
+                I18n.get(this, "女聲", "Female"),
+                I18n.get(this, "男聲", "Male"),
+                I18n.get(this, "中性", "Neutral")
+        };
+        final String[] genderFilters = {"", "female", "male", "neutral"};
+        final java.util.ArrayList<VoiceInfo> voices = new java.util.ArrayList<>();
+        final String[] nextPageToken = {""};
+        final String[] activeSearch = {""};
+        final String[] activeGender = {""};
+        final int[] requestGeneration = {0};
+        final boolean[] loading = {false};
+        final boolean[] usingFallback = {false};
+        final android.app.AlertDialog[] dialogRef = new android.app.AlertDialog[1];
+
+        class PickerController {
+            void render() {
+                listContainer.removeAllViews();
+                int shown = 0;
+                for (VoiceInfo voice : voices) {
+                    if (!activeGender[0].isEmpty()
+                            && !activeGender[0].equalsIgnoreCase(voice.gender)) continue;
+                    if (usingFallback[0] && !matchesSearch(voice, activeSearch[0])) continue;
+                    shown++;
+                    addVoiceCard(voice);
+                }
+                if (shown == 0 && !loading[0]) {
+                    TextView empty = new TextView(MainActivity.this);
+                    empty.setText(I18n.get(MainActivity.this,
+                            "沒有找到符合的音色。試試英文名稱或描述。",
+                            "No matching voices. Try an English name or description."));
+                    empty.setTextColor(CrewTheme.TEXT_SECONDARY);
+                    empty.setTextSize(12);
+                    empty.setPadding(dp(8), dp(16), dp(8), dp(16));
+                    listContainer.addView(empty);
+                }
+            }
+
+            void addVoiceCard(final VoiceInfo voice) {
+                final boolean selected = voice.name.equalsIgnoreCase(currentVoice);
+                LinearLayout card = new LinearLayout(MainActivity.this);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(12), dp(9), dp(10), dp(9));
+                card.setBackground(CrewTheme.createCard(MainActivity.this,
+                        selected ? Color.parseColor("#140D9488") : CrewTheme.BG_SURFACE,
+                        selected ? CrewTheme.TEAL_400 : CrewTheme.BORDER_SUBTLE, 12));
+                LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cardLp.setMargins(0, 0, 0, dp(7));
+                card.setLayoutParams(cardLp);
+
+                TextView indicator = new TextView(MainActivity.this);
+                indicator.setText(selected ? "●" : "○");
+                indicator.setTextSize(14);
+                indicator.setTextColor(selected ? CrewTheme.TEAL_400 : CrewTheme.TEXT_MUTED);
+                indicator.setPadding(0, 0, dp(9), 0);
+                card.addView(indicator);
+
+                LinearLayout info = new LinearLayout(MainActivity.this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                info.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView name = new TextView(MainActivity.this);
+                name.setText(voice.displayName + (voice.displayName.equals(voice.name)
+                        ? "" : " · " + voice.name));
+                name.setTextSize(12);
+                name.setTypeface(Typeface.DEFAULT_BOLD);
+                name.setTextColor(selected ? CrewTheme.TEAL_300 : CrewTheme.TEXT_PRIMARY);
+                info.addView(name);
+
+                String details = voiceDetails(voice);
+                if (!details.isEmpty()) {
+                    TextView description = new TextView(MainActivity.this);
+                    description.setText(details);
+                    description.setTextSize(10);
+                    description.setTextColor(CrewTheme.TEXT_SECONDARY);
+                    description.setPadding(0, dp(2), 0, 0);
+                    info.addView(description);
+                }
+                card.addView(info);
+
+                Button preview = new Button(MainActivity.this);
+                preview.setText(I18n.get(MainActivity.this, "試聽", "Play"));
+                preview.setTextSize(10);
+                preview.setTextColor(CrewTheme.CYAN_400);
+                preview.setTypeface(Typeface.DEFAULT_BOLD);
+                preview.setAllCaps(false);
+                preview.setBackground(CrewTheme.createCard(MainActivity.this,
+                        CrewTheme.BG_PRIMARY, CrewTheme.BORDER_SUBTLE, 8));
+                preview.setOnClickListener(v -> playAudition(voice));
+                card.addView(preview, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)));
+
+                card.setOnClickListener(v -> {
+                    AppConfig.setVoiceSelection(MainActivity.this,
+                            voice.name, voice.languageCode);
+                    Toast.makeText(MainActivity.this,
+                            I18n.get(MainActivity.this, "已選用音色：", "Switched to ")
+                                    + voice.displayName,
+                            Toast.LENGTH_SHORT).show();
+                    android.app.AlertDialog current = dialogRef[0];
+                    if (current != null) current.dismiss();
+                    recreate();
+                });
+                listContainer.addView(card);
+            }
+
+            boolean matchesSearch(VoiceInfo voice, String query) {
+                if (query == null || query.trim().isEmpty()) return true;
+                String needle = query.toLowerCase(java.util.Locale.ROOT);
+                String haystack = (voice.name + " " + voice.displayName + " "
+                        + voice.languageCode + " " + voice.accent + " "
+                        + voice.gender + " " + voice.pitchLabel + " "
+                        + voice.enDesc).toLowerCase(java.util.Locale.ROOT);
+                return haystack.contains(needle);
+            }
+
+            String voiceDetails(VoiceInfo voice) {
+                java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+                if (!voice.languageCode.isEmpty()) parts.add(voice.languageCode);
+                if (!voice.accent.isEmpty()) parts.add(voice.accent);
+                if (!voice.gender.isEmpty()) parts.add(voice.gender);
+                if (!voice.pitchLabel.isEmpty()) parts.add(voice.pitchLabel + " pitch");
+                if (!voice.enDesc.isEmpty()) parts.add(voice.enDesc);
+                return android.text.TextUtils.join(" · ", parts);
+            }
+
+            void load(boolean reset) {
+                if (loading[0] && !reset) return;
+                if (reset) {
+                    activeSearch[0] = searchInput.getText().toString().trim();
+                    activeGender[0] = genderFilters[currentFilterTab];
+                    nextPageToken[0] = "";
+                    voices.clear();
+                    usingFallback[0] = false;
+                }
+                loading[0] = true;
+                int generation = ++requestGeneration[0];
+                String token = reset ? "" : nextPageToken[0];
+                statusView.setText(I18n.get(MainActivity.this,
+                        "正在載入 Gemini 語音庫…", "Loading Gemini voice library…"));
+                moreButton.setEnabled(false);
+                moreButton.setVisibility(View.GONE);
+                render();
+                GeminiVoiceLibraryClient.list(MainActivity.this,
+                        activeSearch[0], activeGender[0], token,
+                        new GeminiVoiceLibraryClient.Listener() {
+                    @Override public void onLoaded(GeminiVoiceLibraryClient.Page page) {
+                        if (generation != requestGeneration[0]) return;
+                        loading[0] = false;
+                        for (VoiceInfo voice : page.voices) {
+                            boolean duplicate = false;
+                            for (VoiceInfo existing : voices) {
+                                if (existing.name.equalsIgnoreCase(voice.name)) {
+                                    duplicate = true;
+                                    break;
+                                }
+                            }
+                            if (!duplicate) voices.add(voice);
+                        }
+                        nextPageToken[0] = page.nextPageToken;
+                        statusView.setText(voices.size() + " "
+                                + I18n.get(MainActivity.this, "個音色", "voices")
+                                + (page.nextPageToken.isEmpty() ? ""
+                                    : " · " + I18n.get(MainActivity.this,
+                                            "可載入更多", "more available")));
+                        moreButton.setVisibility(page.nextPageToken.isEmpty()
+                                ? View.GONE : View.VISIBLE);
+                        moreButton.setEnabled(!page.nextPageToken.isEmpty());
+                        render();
+                    }
+
+                    @Override public void onError(int statusCode) {
+                        if (generation != requestGeneration[0]) return;
+                        loading[0] = false;
+                        if (reset) {
+                            usingFallback[0] = true;
+                            nextPageToken[0] = "";
+                            voices.clear();
+                            java.util.Collections.addAll(voices, VoiceCatalog.ALL_VOICES);
+                            statusView.setText(I18n.get(MainActivity.this,
+                                    "線上語音庫無法載入，顯示 30 款內建音色。",
+                                    "Online library unavailable; showing 30 built-in voices.")
+                                    + (statusCode > 0 ? " (" + statusCode + ")" : ""));
+                        } else {
+                            statusView.setText(I18n.get(MainActivity.this,
+                                    "載入失敗，點擊「載入更多」重試。",
+                                    "Load failed. Tap Load more to retry.")
+                                    + (statusCode > 0 ? " (" + statusCode + ")" : ""));
+                            moreButton.setVisibility(View.VISIBLE);
+                            moreButton.setEnabled(true);
+                        }
+                        render();
+                    }
+                });
+            }
+        }
+
+        final PickerController picker = new PickerController();
+        for (int i = 0; i < tabButtons.length; i++) {
+            final int tabIndex = i;
+            Button tab = new Button(this);
+            tabButtons[i] = tab;
+            tab.setText(tabLabels[i]);
+            tab.setTextSize(10);
+            tab.setAllCaps(false);
+            tab.setOnClickListener(v -> {
+                currentFilterTab = tabIndex;
+                for (int j = 0; j < tabButtons.length; j++) {
+                    boolean active = j == currentFilterTab;
+                    tabButtons[j].setTextColor(active ? Color.WHITE : CrewTheme.TEXT_MUTED);
+                    tabButtons[j].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                    tabButtons[j].setBackground(CrewTheme.createCard(MainActivity.this,
+                            active ? CrewTheme.TEAL_500 : CrewTheme.BG_SURFACE,
+                            CrewTheme.BORDER_SUBTLE, 10));
+                }
+                picker.load(true);
+            });
+            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+                    0, dp(34), 1f);
+            if (i > 0) tabLp.setMargins(dp(5), 0, 0, 0);
+            tabsRow.addView(tab, tabLp);
+            boolean active = i == 0;
+            tab.setTextColor(active ? Color.WHITE : CrewTheme.TEXT_MUTED);
+            tab.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tab.setBackground(CrewTheme.createCard(this,
+                    active ? CrewTheme.TEAL_500 : CrewTheme.BG_SURFACE,
+                    CrewTheme.BORDER_SUBTLE, 10));
+        }
+        searchButton.setOnClickListener(v -> picker.load(true));
+        moreButton.setOnClickListener(v -> picker.load(false));
 
         builder.setView(root);
-        builder.setNegativeButton(I18n.get(this, "關閉", "Close"), new android.content.DialogInterface.OnClickListener() {
-            @Override public void onClick(android.content.DialogInterface dialog, int which) {
-                GeminiVoicePreviewClient.stop();
-            }
-        });
-
+        builder.setNegativeButton(I18n.get(this, "關閉", "Close"), null);
         android.app.AlertDialog dialog = builder.create();
         dialogRef[0] = dialog;
+        dialog.setOnDismissListener(ignored -> GeminiVoicePreviewClient.stop());
         dialog.show();
+        picker.load(true);
     }
 
     @Override

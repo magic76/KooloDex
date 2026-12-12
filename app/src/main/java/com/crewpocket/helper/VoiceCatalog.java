@@ -3,17 +3,50 @@ package com.crewpocket.helper;
 /** 0106: immutable Gemini Live voice metadata extracted from MainActivity. */
 final class VoiceInfo {
     public final String name;
+    public final String displayName;
     public final boolean isFemale;
+    public final String gender;
+    public final String languageCode;
+    public final String accent;
+    public final String pitchLabel;
     public final String zhDesc;
     public final String enDesc;
     public final float pitch;
 
     public VoiceInfo(String name, boolean isFemale, String zhDesc, String enDesc, float pitch) {
         this.name = name;
+        this.displayName = name;
         this.isFemale = isFemale;
+        this.gender = isFemale ? "female" : "male";
+        this.languageCode = "";
+        this.accent = "";
+        this.pitchLabel = "";
         this.zhDesc = zhDesc;
         this.enDesc = enDesc;
         this.pitch = pitch;
+    }
+
+    VoiceInfo(String name, String displayName, String gender,
+            String languageCode, String accent, String pitchLabel,
+            String description) {
+        this.name = name;
+        this.displayName = displayName == null || displayName.trim().isEmpty()
+                ? name : displayName.trim();
+        this.gender = normalizeGender(gender);
+        this.isFemale = "female".equals(this.gender);
+        this.languageCode = languageCode == null ? "" : languageCode.trim();
+        this.accent = accent == null ? "" : accent.trim();
+        this.pitchLabel = pitchLabel == null ? "" : pitchLabel.trim();
+        this.zhDesc = description == null ? "" : description.trim();
+        this.enDesc = this.zhDesc;
+        this.pitch = 1.0f;
+    }
+
+    private static String normalizeGender(String value) {
+        if (value == null) return "neutral";
+        String clean = value.trim().toLowerCase(java.util.Locale.ROOT);
+        return "female".equals(clean) || "male".equals(clean)
+                ? clean : "neutral";
     }
 }
 
@@ -55,4 +88,23 @@ final class VoiceCatalog {
         new VoiceInfo("Zubenelgenubi", false, "隨和親近 · 幽默自然", "Conversational & Warm", 0.90f),
         new VoiceInfo("Sadaltager", false, "博學智慧 · 娓娓道來", "Wise & Engaging", 0.86f)
     };
+
+    static boolean isValidVoiceName(String value) {
+        if (value == null) return false;
+        String clean = value.trim();
+        if (clean.isEmpty() || clean.length() > 128) return false;
+        for (int i = 0; i < clean.length(); i++) {
+            char ch = clean.charAt(i);
+            if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                    || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isValidLanguageCode(String value) {
+        if (value == null || value.length() > 35) return false;
+        return value.matches("(?i)[a-z]{2,3}(?:-[a-z0-9]{2,8})*");
+    }
 }

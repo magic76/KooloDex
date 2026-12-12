@@ -7,6 +7,7 @@ public class AppConfig {
     public static final String PREFS_NAME = "crew_helper_config";
     public static final String KEY_GEMINI_API_KEY = "gemini_api_key";
     public static final String KEY_VOICE_NAME = "live_voice_name";
+    public static final String KEY_VOICE_LANGUAGE_CODE = "live_voice_language_code";
     public static final String KEY_LIVE_MODEL = "live_model_selection";
     public static final String KEY_LOCAL_BRIDGE = "local_bridge_enabled";
     /** 0084: private per-install capability token for localhost:8766. */
@@ -240,8 +241,26 @@ public class AppConfig {
     }
 
     public static void setVoiceName(Context context, String voice) {
+        setVoiceSelection(context, voice, "");
+    }
+
+    public static String getVoiceLanguageCode(Context context) {
+        if (context == null) return "";
+        String value = getPrefs(context).getString(KEY_VOICE_LANGUAGE_CODE, "");
+        return VoiceCatalog.isValidLanguageCode(value) ? value : "";
+    }
+
+    public static void setVoiceSelection(
+            Context context, String voice, String languageCode) {
         if (context == null) return;
-        getPrefs(context).edit().putString(KEY_VOICE_NAME, voice == null ? DEFAULT_VOICE : voice.trim()).apply();
+        String safeVoice = VoiceCatalog.isValidVoiceName(voice)
+                ? voice.trim() : DEFAULT_VOICE;
+        String safeLanguage = VoiceCatalog.isValidLanguageCode(languageCode)
+                ? languageCode.trim() : "";
+        getPrefs(context).edit()
+                .putString(KEY_VOICE_NAME, safeVoice)
+                .putString(KEY_VOICE_LANGUAGE_CODE, safeLanguage)
+                .apply();
     }
 
     /** Model changes apply to the next new Gemini Live WebSocket session. */
@@ -433,6 +452,7 @@ public class AppConfig {
         if (context == null) return;
         getPrefs(context).edit().putString(KEY_VOICE_PRESET, preset == null ? "custom" : preset)
                 .putString(KEY_VOICE_NAME, voice == null ? DEFAULT_VOICE : voice)
+                .remove(KEY_VOICE_LANGUAGE_CODE)
                 .putString(KEY_LIVE_TONE, isLiveTone(tone) ? tone : "warm").apply();
     }
 
