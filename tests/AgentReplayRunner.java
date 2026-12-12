@@ -52,14 +52,6 @@ public final class AgentReplayRunner {
             runLocatorFallback(file, p);
             return;
         }
-        if ("candidate_arbitration_gate".equals(kind)) {
-            runCandidateArbitrationGate(file, p);
-            return;
-        }
-        if ("candidate_arbitration_revalidation".equals(kind)) {
-            runCandidateArbitrationRevalidation(file, p);
-            return;
-        }
         if ("context_budget".equals(kind)) {
             runContextBudget(file, p);
             return;
@@ -129,64 +121,6 @@ public final class AgentReplayRunner {
                         + result.code
                         + " margin="
                         + result.margin);
-    }
-
-    private static void runCandidateArbitrationGate(
-            File file,
-            Properties p) {
-        CandidateArbitrationPolicy.TriggerType trigger =
-                CandidateArbitrationPolicy.qualify(
-                        p.getProperty("locator.decision", ""),
-                        integer(p, "candidate.count", 0),
-                        decimal(p, "locator.best", 0.0),
-                        decimal(p, "locator.runnerUp", 0.0),
-                        bool(p, "locator.exactViewId"),
-                        bool(p, "locator.runnerUpExactViewId"));
-        String expected = required(p, "expect.trigger");
-        if (!expected.equals(trigger.name())) {
-            throw new AssertionError(
-                    file.getName()
-                            + " expected "
-                            + expected
-                            + " but got "
-                            + trigger);
-        }
-        passed++;
-        System.out.println(
-                "  PASS "
-                        + file.getName()
-                        + " -> "
-                        + trigger);
-    }
-
-    private static void runCandidateArbitrationRevalidation(
-            File file,
-            Properties p) {
-        CandidateArbitrationExecutionPolicy.Result result =
-                CandidateArbitrationExecutionPolicy.evaluate(
-                        boolDefault(p, "treatment", true),
-                        boolDefault(p, "advisor.decisive", true),
-                        boolDefault(p, "generation.current", true),
-                        boolDefault(p, "package.current", true),
-                        boolDefault(p, "candidate.exists", true),
-                        boolDefault(p, "candidate.clickable", true),
-                        boolDefault(p, "candidate.sensitive", false),
-                        boolDefault(p, "authority.allowed", true));
-        String expected = required(p, "expect.verdict");
-        if (!expected.equals(result.verdict.name())) {
-            throw new AssertionError(
-                    file.getName()
-                            + " expected "
-                            + expected
-                            + " but got "
-                            + result.verdict);
-        }
-        passed++;
-        System.out.println(
-                "  PASS "
-                        + file.getName()
-                        + " -> "
-                        + result.verdict);
     }
 
     private static void runLocatorFallback(File file, Properties p) {

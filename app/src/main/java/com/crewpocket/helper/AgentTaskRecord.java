@@ -15,13 +15,10 @@ final class AgentTaskRecord {
     final long startedAt = System.currentTimeMillis();
     final ArrayList<String> stepsSummary = new ArrayList<String>();
     final ArrayList<JSONObject> stepDiagnostics = new ArrayList<JSONObject>();
-    final ArrayList<JSONObject> recipeSteps = new ArrayList<JSONObject>();
     final ArrayList<RefinedMemoryPolicy.Step> refinedMemorySteps =
             new ArrayList<RefinedMemoryPolicy.Step>();
     String recipeGoal = "";
     String recipeStartPackage = "";
-    boolean recipeEligible = true;
-    String recipeIneligibleReason = "";
     final HashMap<String, Integer> toolCounts = new HashMap<String, Integer>();
     final HashMap<String, Integer> refinedMemoryPackageCounts =
             new HashMap<String, Integer>();
@@ -159,141 +156,6 @@ final class AgentTaskRecord {
         recipeStartPackage = safe(startPackage);
     }
 
-    void captureRecipeStep(
-            String name,
-            JSONObject args,
-            JSONObject result,
-            JSONObject beforeContext) {
-        if (!recipeEligible) return;
-        if ("task_recipe".equals(name)) {
-            recipeEligible = false;
-            recipeIneligibleReason = "FAST_PATH_REPLAY";
-            recipeSteps.clear();
-            return;
-        }
-        if (TaskRecipePolicy.isIgnorableObservation(name)) return;
-        if (!TaskRecipePolicy.isAllowedTool(name)) {
-            recipeEligible = false;
-            recipeIneligibleReason = "UNSUPPORTED_TOOL:" + safe(name);
-            recipeSteps.clear();
-            return;
-        }
-        if (result == null || !result.optBoolean("success", false)) {
-            recipeEligible = false;
-            recipeIneligibleReason = "FAILED_STEP";
-            recipeSteps.clear();
-            return;
-        }
-        String taskState = result.optString("taskState", "");
-        if ("WAITING_USER".equals(taskState) || "BLOCKED".equals(taskState)) {
-            recipeEligible = false;
-            recipeIneligibleReason = "INTERACTIVE_STEP";
-            recipeSteps.clear();
-            return;
-        }
-        if (recipeSteps.size() >= TaskRecipePolicy.MAX_STEPS) {
-            recipeEligible = false;
-            recipeIneligibleReason = "TOO_MANY_STEPS";
-            recipeSteps.clear();
-            return;
-        }
-
-        JSONObject safeArgs = new JSONObject();
-        JSONObject source = args == null ? new JSONObject() : args;
-        try {
-            if ("launch_app".equals(name)) {
-                copyString(source, safeArgs, "app");
-                copyString(source, safeArgs, "package_name");
-            } else if ("tap_screen".equals(name)) {
-                if (source.optBoolean("visual_tap", false)
-                        || source.has("visual_lease_id")
-                        || source.has("coordinate_space")) {
-                    recipeEligible = false;
-                    recipeIneligibleReason = "VISUAL_TAP_EPHEMERAL";
-                    recipeSteps.clear();
-                    return;
-                }
-                String label = source.optString(
-                        "label",
-                        source.optString("text", source.optString("name", ""))).trim();
-                String id = source.optString("id", "").trim();
-                String target = label.isEmpty() ? id : label;
-                if (TaskRecipePolicy.isUnsafeTapTarget(target)) {
-                    recipeEligible = false;
-                    recipeIneligibleReason = "UNSAFE_TAP";
-                    recipeSteps.clear();
-                    return;
-                }
-                if (!label.isEmpty()) safeArgs.put("label", label);
-                if (!id.isEmpty()) safeArgs.put("id", id);
-            } else if ("search_current_app".equals(name)) {
-                String text = source.optString("text", "").trim();
-                if (!TaskRecipePolicy.canPersistSearch(text)) {
-                    recipeEligible = false;
-                    recipeIneligibleReason = "UNSAFE_SEARCH";
-                    recipeSteps.clear();
-                    return;
-                }
-                safeArgs.put("text", text);
-            } else if ("swipe_screen".equals(name)) {
-                copyString(source, safeArgs, "direction");
-                copyString(source, safeArgs, "distance");
-            } else if ("press_key".equals(name)) {
-                String key = source.optString("key", "").trim().toUpperCase();
-                if (!"BACK".equals(key) && !"HOME".equals(key)) {
-                    recipeEligible = false;
-                    recipeIneligibleReason = "UNSAFE_KEY";
-                    recipeSteps.clear();
-                    return;
-                }
-                safeArgs.put("key", key);
-            }
-
-            JSONObject step = new JSONObject()
-                    .put("tool", name)
-                    .put("args", safeArgs);
-            String beforeStable = "";
-            if (beforeContext != null) {
-                String pkg = beforeContext.optString("currentApp", "").trim();
-                beforeStable = beforeContext.optString("stableScreen", "").trim();
-                if (!pkg.isEmpty()) step.put("expectedPackage", pkg);
-                if (!beforeStable.isEmpty()) {
-                    step.put("expectedStableScreen", beforeStable);
-                }
-            }
-
-            JSONObject after = result.optJSONObject("after");
-            String afterStable = after == null
-                    ? "" : after.optString("stableScreenKey", "").trim();
-            String afterPackage = after == null
-                    ? "" : after.optString("package", "").trim();
-
-            // A replayable TAP must be proven navigation, not a same-screen
-            // switch/toggle/settings mutation. Stable-screen transition is a
-            // deliberately conservative first-version boundary.
-            if ("tap_screen".equals(name)
-                    && !TaskRecipePolicy.isProvenNavigationTap(
-                            beforeStable, afterStable)) {
-                recipeEligible = false;
-                recipeIneligibleReason = "TAP_NOT_PROVEN_NAVIGATION";
-                recipeSteps.clear();
-                return;
-            }
-
-            if (!afterPackage.isEmpty()) {
-                step.put("expectedAfterPackage", afterPackage);
-            }
-            if (!afterStable.isEmpty()) {
-                step.put("expectedAfterStableScreen", afterStable);
-            }
-            recipeSteps.add(step);
-        } catch (Exception error) {
-            recipeEligible = false;
-            recipeIneligibleReason = "SANITIZE_FAILED";
-            recipeSteps.clear();
-        }
-    }
-
     void captureRefinedMemoryStep(
             String name,
             JSONObject args,
@@ -399,22 +261,6 @@ final class AgentTaskRecord {
             refinedMemoryStepsSnapshot() {
         return new ArrayList<RefinedMemoryPolicy.Step>(
                 refinedMemorySteps);
-    }
-
-    boolean canSaveRecipe() {
-        return recipeEligible
-                && recipeGoal.length() >= 3
-                && recipeSteps.size() >= 2
-                && recipeSteps.size() <= TaskRecipePolicy.MAX_STEPS;
-    }
-
-    JSONArray recipeStepsJson() {
-        JSONArray out = new JSONArray();
-        for (JSONObject step : recipeSteps) {
-            try { out.put(new JSONObject(step.toString())); }
-            catch (Exception ignored) {}
-        }
-        return out;
     }
 
     void addStep(String name, JSONObject result) {
@@ -560,8 +406,6 @@ final class AgentTaskRecord {
                     .put("suspensionReason", suspensionReason)
                     .put("suspendedAtMs", suspendedAtMs)
                     .put("accumulatedSuspendedMs", accumulatedSuspendedMs)
-                    .put("recipeEligible", recipeEligible)
-                    .put("recipeStepCount", recipeSteps.size())
                     .put("refinedMemoryPrimaryPackage",
                             primaryExecutionPackage())
                     .put("refinedMemoryTerminalVerified",

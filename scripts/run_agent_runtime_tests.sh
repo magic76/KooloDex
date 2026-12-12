@@ -17,9 +17,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/ActionVerifierV2.java" \
   "$SRC/ActionRecoveryPolicy.java" \
   "$SRC/LocatorConfidencePolicy.java" \
-  "$SRC/CandidateArbitrationPolicy.java" \
-  "$SRC/CandidateArbitrationExecutionPolicy.java" \
-  "$SRC/CandidateArbitrationOutcomePolicy.java" \
   "$SRC/LocatorFallbackPolicy.java" \
   "$SRC/AgentTaskLifecyclePolicy.java" \
   "$SRC/TaskSupersessionEvidencePolicy.java" \
@@ -46,9 +43,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/LaunchFailureCodePolicy.java" \
   "$SRC/ScreenActionCapabilityPolicy.java" \
   "$SRC/LiveModelSelection.java" \
-  "$SRC/DualEnginePlanningPolicy.java" \
-  "$SRC/DualEngineSupervisorPolicy.java" \
-  "$SRC/DualEngineTranscriptPolicy.java" \
   "$SRC/LiveSelfDiagnosisPolicy.java" \
   "$SRC/CrewDebugTrace.java" \
   "$SRC/CrewDebugBundle.java" \
@@ -66,7 +60,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/RefinedMemoryUseTrace.java" \
   "$SRC/AgentTaskEndReason.java" \
   "$SRC/GoogleMapsNavigationStatePolicy.java" \
-  "$SRC/TaskRecipeCompletionPolicy.java" \
   "$SRC/ToolCallDispatchLedger.java" \
   "$SRC/RuntimeToolRouting.java" \
   "$SRC/RuntimeOwnedSearchVerificationPolicy.java" \
@@ -111,7 +104,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/ModelScreenPriorityPolicy.java" \
   "$SRC/InformationAnswerFastPathPolicy.java" \
   "$SRC/AppPlaybookRelevance.java" \
-  "$SRC/TaskRecipePolicy.java" \
   "$SRC/GoldenPathPolicy.java" \
   "$SRC/TrustScorePolicy.java" \
   "$SRC/VoiceCommandQualityPolicy.java" \
@@ -143,9 +135,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/LaunchFailureCodePolicyTest.java" \
   "$ROOT/tests/ScreenActionCapabilityPolicyTest.java" \
   "$ROOT/tests/LiveModelSelectionTest.java" \
-  "$ROOT/tests/DualEnginePlanningPolicyTest.java" \
-  "$ROOT/tests/DualEngineSupervisorPolicyTest.java" \
-  "$ROOT/tests/DualEngineTranscriptPolicyTest.java" \
   "$ROOT/tests/LiveSelfDiagnosisPolicyTest.java" \
   "$ROOT/tests/CrewDebugLabTest.java" \
   "$ROOT/tests/LiveHumanTurnBoundaryTest.java" \
@@ -162,7 +151,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/RefinedMemoryDashboardPolicyTest.java" \
   "$ROOT/tests/RefinedMemoryUseTraceTest.java" \
   "$ROOT/tests/GoogleMapsNavigationStatePolicyTest.java" \
-  "$ROOT/tests/TaskRecipeCompletionPolicyTest.java" \
   "$ROOT/tests/ToolCallDispatchLedgerTest.java" \
   "$ROOT/tests/RuntimeToolRoutingTest.java" \
   "$ROOT/tests/RuntimeOwnedSearchVerificationPolicyTest.java" \
@@ -182,9 +170,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/ActionVerifierV2Test.java" \
   "$ROOT/tests/ActionRecoveryPolicyTest.java" \
   "$ROOT/tests/LocatorConfidencePolicyTest.java" \
-  "$ROOT/tests/CandidateArbitrationPolicyTest.java" \
-  "$ROOT/tests/CandidateArbitrationExecutionPolicyTest.java" \
-  "$ROOT/tests/CandidateArbitrationOutcomePolicyTest.java" \
   "$ROOT/tests/AgentTaskLifecyclePolicyTest.java" \
   "$ROOT/tests/TaskSupersessionEvidencePolicyTest.java" \
   "$ROOT/tests/AgentSpeechGatePolicyTest.java" \
@@ -222,7 +207,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/ModelScreenPriorityPolicyTest.java" \
   "$ROOT/tests/InformationAnswerFastPathPolicyTest.java" \
   "$ROOT/tests/AppPlaybookRelevanceTest.java" \
-  "$ROOT/tests/TaskRecipePolicyTest.java" \
   "$ROOT/tests/GoldenPathPolicyTest.java" \
   "$ROOT/tests/TrustScorePolicyTest.java" \
   "$ROOT/tests/VoiceCommandQualityPolicyTest.java" \
@@ -254,9 +238,6 @@ java -cp "$OUT" com.crewpocket.helper.AppLaunchTargetPolicyTest
 java -cp "$OUT" com.crewpocket.helper.LaunchFailureCodePolicyTest
 java -cp "$OUT" com.crewpocket.helper.ScreenActionCapabilityPolicyTest
 java -cp "$OUT" com.crewpocket.helper.LiveModelSelectionTest
-java -cp "$OUT" com.crewpocket.helper.DualEnginePlanningPolicyTest
-java -cp "$OUT" com.crewpocket.helper.DualEngineSupervisorPolicyTest
-java -cp "$OUT" com.crewpocket.helper.DualEngineTranscriptPolicyTest
 java -cp "$OUT" com.crewpocket.helper.LiveSelfDiagnosisPolicyTest
 java -cp "$OUT" com.crewpocket.helper.CrewDebugLabTest
 java -cp "$OUT" com.crewpocket.helper.LiveHumanTurnBoundaryTest
@@ -273,7 +254,6 @@ java -cp "$OUT" com.crewpocket.helper.RefinedMemoryCorrectionPolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryDashboardPolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryUseTraceTest
 java -cp "$OUT" com.crewpocket.helper.GoogleMapsNavigationStatePolicyTest
-java -cp "$OUT" com.crewpocket.helper.TaskRecipeCompletionPolicyTest
 java -cp "$OUT" com.crewpocket.helper.ToolCallDispatchLedgerTest
 java -cp "$OUT" com.crewpocket.helper.RuntimeToolRoutingTest
 java -cp "$OUT" com.crewpocket.helper.RuntimeOwnedSearchVerificationPolicyTest
@@ -293,9 +273,6 @@ java -cp "$OUT" com.crewpocket.helper.SwipeGeometryPolicyTest
 java -cp "$OUT" com.crewpocket.helper.ActionVerifierV2Test
 java -cp "$OUT" com.crewpocket.helper.ActionRecoveryPolicyTest
 java -cp "$OUT" com.crewpocket.helper.LocatorConfidencePolicyTest
-java -cp "$OUT" com.crewpocket.helper.CandidateArbitrationPolicyTest
-java -cp "$OUT" com.crewpocket.helper.CandidateArbitrationExecutionPolicyTest
-java -cp "$OUT" com.crewpocket.helper.CandidateArbitrationOutcomePolicyTest
 java -cp "$OUT" com.crewpocket.helper.AgentTaskLifecyclePolicyTest
 java -cp "$OUT" com.crewpocket.helper.TaskSupersessionEvidencePolicyTest
 java -cp "$OUT" com.crewpocket.helper.AgentSpeechGatePolicyTest
@@ -333,7 +310,6 @@ java -cp "$OUT" com.crewpocket.helper.LivePromptTest
 java -cp "$OUT" com.crewpocket.helper.ModelScreenPriorityPolicyTest
 java -cp "$OUT" com.crewpocket.helper.InformationAnswerFastPathPolicyTest
 java -cp "$OUT" com.crewpocket.helper.AppPlaybookRelevanceTest
-java -cp "$OUT" com.crewpocket.helper.TaskRecipePolicyTest
 java -cp "$OUT" com.crewpocket.helper.GoldenPathPolicyTest
 java -cp "$OUT" com.crewpocket.helper.TrustScorePolicyTest
 java -cp "$OUT" com.crewpocket.helper.VoiceCommandQualityPolicyTest
