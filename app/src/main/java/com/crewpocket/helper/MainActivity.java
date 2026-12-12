@@ -31,9 +31,9 @@ public class MainActivity extends Activity
     private LinearLayout pageContent;
     private FluidBubbleView homeOrb;
     private String homeRuntimeSignature = "";
-    private final Button[] navButtons = new Button[3];
+    private final Button[] navButtons = new Button[2];
     private static final int[] NAV_ICONS = new int[]{
-            CrewIcons.VOICE, CrewIcons.PRESENTATION, CrewIcons.SETTINGS};
+            CrewIcons.VOICE, CrewIcons.SETTINGS};
     private int activeTab = 0;
     private boolean advancedSettingsExpanded = false;
 
@@ -44,8 +44,6 @@ public class MainActivity extends Activity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        DeckRepository.initialize(this);
-        DeckWorkspaceRepository.initialize(this);
 
         // 🌌 Immersive Dark Status & Navigation Bar
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -74,7 +72,7 @@ public class MainActivity extends Activity
         boolean openGeminiKeySettings = getIntent() != null
                 && getIntent().getBooleanExtra(
                         EXTRA_OPEN_GEMINI_KEY_SETTINGS, false);
-        renderTab(openGeminiKeySettings ? 2 : 0);
+        renderTab(openGeminiKeySettings ? 1 : 0);
 
         boolean openScreenActions = getIntent() != null
                 && getIntent().getBooleanExtra(
@@ -98,7 +96,7 @@ public class MainActivity extends Activity
             pageContent.postDelayed(new Runnable() {
                 @Override public void run() {
                     if (isFinishing()) return;
-                    activeTab = 2;
+                    activeTab = 1;
                     renderSettingsPage();
                     refreshNavigation();
                     showSettingsDialog();
@@ -139,7 +137,7 @@ public class MainActivity extends Activity
             pageContent.postDelayed(new Runnable() {
                 @Override public void run() {
                     if (isFinishing()) return;
-                    if (activeTab == 2) {
+                    if (activeTab == 1) {
                         renderSettingsPage();
                         refreshNavigation();
                     } else {
@@ -181,7 +179,6 @@ public class MainActivity extends Activity
     private void renderTab(int tab) {
         activeTab = tab;
         if (tab == 0) renderHomePage();
-        else if (tab == 1) renderDecksPage();
         else renderSettingsPage();
         refreshNavigation();
         refreshServiceStatus();
@@ -719,7 +716,7 @@ public class MainActivity extends Activity
             return;
         }
 
-        renderTab(2);
+        renderTab(1);
         Toast.makeText(
                 this,
                 I18n.get(
@@ -745,7 +742,7 @@ public class MainActivity extends Activity
     }
 
     private void openGeminiKeySettingsFromHome() {
-        activeTab = 2;
+        activeTab = 1;
         renderSettingsPage();
         refreshNavigation();
         pageContent.postDelayed(
@@ -764,189 +761,6 @@ public class MainActivity extends Activity
         } catch (Exception error) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }
-    }
-
-    private void renderDecksPage() {
-        pageContent.removeAllViews();
-
-        addPageHeading(CrewIcons.PRESENTATION,
-            I18n.get(this, "AI 簡報", "AI Presentations"),
-            I18n.get(this,
-                "說一個主題，或指定資料夾讓 Gemini 依你的資料建立並主講簡報。",
-                "Give Gemini a topic, or select a source folder to create and present from your own material."));
-
-        Button createDeckBtn = new Button(this);
-        createDeckBtn.setText(I18n.get(this, "AI 建立新簡報", "Create with AI"));
-        createDeckBtn.setCompoundDrawables(
-                CrewIcons.drawable(this, CrewIcons.SPARKLE, Color.WHITE, dp(20)),
-                null, null, null);
-        createDeckBtn.setCompoundDrawablePadding(dp(8));
-        createDeckBtn.setTextSize(16);
-        createDeckBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        createDeckBtn.setTextColor(Color.WHITE);
-        createDeckBtn.setAllCaps(false);
-        createDeckBtn.setGravity(Gravity.CENTER);
-        createDeckBtn.setBackground(CrewTheme.createGradientButton(
-                this, CrewTheme.INDIGO_500, CrewTheme.TEAL_500, 16));
-        createDeckBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                Intent intent = new Intent(MainActivity.this, NativeLiveActivity.class);
-                intent.putExtra(
-                        NativeLiveActivity.EXTRA_DECK_ENTRY_MODE,
-                        NativeLiveActivity.DECK_ENTRY_CREATE);
-                intent.putExtra(NativeLiveActivity.EXTRA_DECK_AUTO_START, true);
-                startActivity(intent);
-            }
-        });
-        LinearLayout.LayoutParams createLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
-        createLp.setMargins(0, dp(12), 0, dp(18));
-        pageContent.addView(createDeckBtn, createLp);
-
-        TextView createHint = new TextView(this);
-        createHint.setText(I18n.get(this,
-                "點下去後直接跟 Gemini 說主題，例如：「幫我做一份 5 分鐘介紹 AI Agent 的簡報」。不需要 deck.json。",
-                "Then simply tell Gemini the topic, e.g. “Make a 5-minute presentation about AI agents.” No deck.json required."));
-        createHint.setTextSize(11);
-        createHint.setTextColor(CrewTheme.TEXT_SECONDARY);
-        createHint.setPadding(dp(4), 0, dp(4), dp(16));
-        pageContent.addView(createHint);
-
-        addSectionTitle(pageContent, I18n.get(this, "簡報資料來源", "DECK WORKSPACE"));
-
-        final org.json.JSONObject workspace = DeckWorkspaceRepository.getWorkspaceSummary();
-        if (workspace.optBoolean("success", false)) {
-            final String workspaceId = workspace.optString("workspaceId");
-            String detail = workspace.optString("title", I18n.get(this, "已選資料夾", "Selected folder"))
-                    + " · " + workspace.optInt("files", 0) + " "
-                    + I18n.get(this, "個檔案", "files")
-                    + " · " + workspace.optInt("readableSources", 0) + " "
-                    + I18n.get(this, "個可讀內容", "readable");
-
-            pageContent.addView(makeDeckActionCard(
-                    CrewIcons.PRESENTATION,
-                    I18n.get(this, "用目前資料來源建立簡報", "Create from current Workspace"),
-                    detail,
-                    CrewTheme.EMERALD_400,
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            startWorkspaceDeckCreation(workspaceId);
-                        }
-                    }));
-
-            pageContent.addView(makeDeckActionCard(
-                    CrewIcons.PLUS,
-                    I18n.get(this, "更換／重新整理資料夾", "Change / refresh source folder"),
-                    I18n.get(this,
-                            "重新選擇資料夾會重建索引；原始檔案不會被修改。",
-                            "Selecting a folder rebuilds the private index; original files are never modified."),
-                    CrewTheme.INDIGO_400,
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            openDeckWorkspacePicker();
-                        }
-                    }));
-        } else {
-            pageContent.addView(makeDeckActionCard(
-                    CrewIcons.PLUS,
-                    I18n.get(this, "選擇資料夾生成簡報", "Choose a folder to create a presentation"),
-                    I18n.get(this,
-                            "Crew 先建立輕量索引，再由 Gemini 按需讀取相關檔案、提出大綱，確認後才生成簡報。",
-                            "Crew builds a lightweight index first. Gemini reads only relevant sources, proposes an outline, then creates the deck after you confirm."),
-                    CrewTheme.TEAL_400,
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            openDeckWorkspacePicker();
-                        }
-                    }));
-        }
-
-        addSectionTitle(pageContent, I18n.get(this, "我的簡報", "MY PRESENTATIONS"));
-
-        try {
-            org.json.JSONObject res = DeckRepository.listDecks();
-            org.json.JSONArray decks = res.optJSONArray("decks");
-            if (decks != null && decks.length() > 0) {
-                for (int i = 0; i < decks.length(); i++) {
-                    final org.json.JSONObject deck = decks.getJSONObject(i);
-                    final String deckId = deck.optString("deckId");
-                    String deckTitle = deck.optString("title", deckId);
-                    int cardCount = deck.optInt("cards", 0);
-
-                    pageContent.addView(makeDeckActionCard(
-                        CrewIcons.PRESENTATION,
-                        deckTitle,
-                        cardCount + " " + I18n.get(
-                                MainActivity.this,
-                                "張 · 點擊讓 Gemini 開始主講",
-                                "cards · Tap to let Gemini present"),
-                        CrewTheme.TEAL_400,
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                Intent intent = new Intent(
-                                        MainActivity.this, NativeLiveActivity.class);
-                                intent.putExtra(
-                                        NativeLiveActivity.EXTRA_DECK_ENTRY_MODE,
-                                        NativeLiveActivity.DECK_ENTRY_PRESENT);
-                                intent.putExtra(
-                                        NativeLiveActivity.EXTRA_DECK_ID, deckId);
-                                intent.putExtra(
-                                        NativeLiveActivity.EXTRA_DECK_AUTO_START, true);
-                                startActivity(intent);
-                            }
-                        }));
-                }
-            } else {
-                TextView empty = new TextView(this);
-                empty.setText(I18n.get(this,
-                        "目前沒有已安裝簡報。可以先用 AI 建立一份。",
-                        "No installed presentations yet. Create one with AI."));
-                empty.setTextSize(12);
-                empty.setTextColor(CrewTheme.TEXT_SECONDARY);
-                empty.setPadding(dp(4), dp(4), dp(4), dp(14));
-                pageContent.addView(empty);
-            }
-        } catch (Exception ignored) {}
-
-        addSectionTitle(pageContent, I18n.get(this, "更多", "MORE"));
-
-        pageContent.addView(makeDeckActionCard(
-            CrewIcons.PLUS,
-            I18n.get(this, "進階：匯入既有 deck.json", "Advanced: Import existing deck.json"),
-            I18n.get(this,
-                "只給已經準備好 deck.json 與圖片的舊式 Deck 使用；資料來源資料夾請用上面的 Deck Workspace。",
-                "Only for legacy folders already containing deck.json and images. Use Deck Workspace above for source material."),
-            CrewTheme.INDIGO_400,
-            new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                    startActivityForResult(intent, 741);
-                }
-            }));
-
-        addFooter(pageContent, false);
-    }
-
-    private void openDeckWorkspacePicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent, 742);
-    }
-
-    private void startWorkspaceDeckCreation(String workspaceId) {
-        if (workspaceId == null || workspaceId.trim().isEmpty()) return;
-        Intent intent = new Intent(MainActivity.this, NativeLiveActivity.class);
-        intent.putExtra(
-                NativeLiveActivity.EXTRA_DECK_ENTRY_MODE,
-                NativeLiveActivity.DECK_ENTRY_CREATE);
-        intent.putExtra(
-                NativeLiveActivity.EXTRA_DECK_WORKSPACE_ID,
-                workspaceId);
-        intent.putExtra(NativeLiveActivity.EXTRA_DECK_AUTO_START, true);
-        startActivity(intent);
     }
 
     private void renderSettingsPage() {
@@ -1170,7 +984,6 @@ public class MainActivity extends Activity
 
         String[] labels = new String[]{
             I18n.get(this, "助理", "Assistant"),
-            I18n.get(this, "簡報", "Decks"),
             I18n.get(this, "設定", "Settings")
         };
         for (int i = 0; i < labels.length; i++) {
@@ -1298,7 +1111,7 @@ public class MainActivity extends Activity
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 306) {
             NativeLiveService.refreshAlwaysOnNotification();
-            if (activeTab == 2) renderSettingsPage();
+            if (activeTab == 1) renderSettingsPage();
         }
         if (requestCode == 993 && activeTab == 0) {
             renderHomePage();
@@ -1325,63 +1138,6 @@ public class MainActivity extends Activity
                 + "\nBridge: 127.0.0.1:8766")
             .setPositiveButton(I18n.get(this, "關閉", "Close"), null)
             .show();
-    }
-
-    private View makeDeckActionCard(int iconId, String titleText, String descText, int accentColor, View.OnClickListener onClick) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-        GradientDrawable bg = CrewTheme.createCard(this, CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 16);
-        card.setBackground(bg);
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(onClick);
-
-        // Icon Badge Container
-        CrewIconView iconView = new CrewIconView(this);
-        iconView.setIcon(iconId, accentColor);
-        iconView.setIconScale(0.58f);
-        iconView.setBackground(CrewTheme.createIconBadge(this, accentColor, 12));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
-        iconLp.setMargins(0, 0, dp(14), 0);
-        card.addView(iconView, iconLp);
-
-        // Text Info Container
-        LinearLayout textCol = new LinearLayout(this);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView title = new TextView(this);
-        title.setText(titleText);
-        title.setTextSize(13);
-        title.setTextColor(CrewTheme.TEXT_PRIMARY);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        textCol.addView(title);
-
-        TextView desc = new TextView(this);
-        desc.setText(descText);
-        desc.setTextSize(11);
-        desc.setTextColor(CrewTheme.TEXT_SECONDARY);
-        desc.setPadding(0, dp(2), 0, 0);
-        textCol.addView(desc);
-
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        card.addView(textCol, textLp);
-
-        // Right Arrow Indicator
-        TextView arrow = new TextView(this);
-        arrow.setText("›");
-        arrow.setTextSize(20);
-        arrow.setTextColor(CrewTheme.TEXT_MUTED);
-        arrow.setPadding(dp(6), 0, dp(2), 0);
-        card.addView(arrow);
-
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.setMargins(0, 0, 0, dp(10));
-        card.setLayoutParams(cardLp);
-        return card;
     }
 
     private void checkAndRequestPermissions() {
@@ -1705,7 +1461,7 @@ public class MainActivity extends Activity
                                             "無法安全儲存 Gemini API Key，請重試",
                                             "Could not securely save Gemini API key; please retry."),
                             secured ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
-                    if (activeTab == 2) {
+                    if (activeTab == 1) {
                         renderSettingsPage();
                         refreshNavigation();
                     } else {
@@ -1780,14 +1536,14 @@ public class MainActivity extends Activity
                 @Override public void onClick(android.content.DialogInterface d, int which) {
                     AppConfig.setCustomSystemPrompt(MainActivity.this, input.getText().toString());
                     Toast.makeText(MainActivity.this, I18n.get(MainActivity.this, "已儲存自訂 Prompt！", "Custom Prompt saved!"), Toast.LENGTH_SHORT).show();
-                    if (activeTab == 3) renderTab(3);
+                    if (activeTab == 1) renderSettingsPage();
                 }
             })
             .setNeutralButton(I18n.get(this, "清空/恢復預設", "Reset Default"), new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface d, int which) {
                     AppConfig.setCustomSystemPrompt(MainActivity.this, "");
                     Toast.makeText(MainActivity.this, I18n.get(MainActivity.this, "已恢復預設 Prompt", "Reset to default prompt"), Toast.LENGTH_SHORT).show();
-                    if (activeTab == 3) renderTab(3);
+                    if (activeTab == 1) renderSettingsPage();
                 }
             })
             .setNegativeButton(I18n.get(this, "取消", "Cancel"), null)
@@ -2704,60 +2460,6 @@ public class MainActivity extends Activity
         android.app.AlertDialog dialog = builder.create();
         dialogRef[0] = dialog;
         dialog.show();
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 742 && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            final Uri workspaceUri = data.getData();
-            Toast.makeText(
-                    this,
-                    I18n.get(this, "正在建立簡報資料索引…", "Indexing presentation sources..."),
-                    Toast.LENGTH_SHORT).show();
-            new Thread(new Runnable() {
-                @Override public void run() {
-                    final org.json.JSONObject res =
-                            DeckWorkspaceRepository.importWorkspaceTree(
-                                    MainActivity.this,
-                                    workspaceUri);
-                    runOnUiThread(new Runnable() {
-                        @Override public void run() {
-                            if (isFinishing()) return;
-                            if (res.optBoolean("success", false)) {
-                                Toast.makeText(
-                                        MainActivity.this,
-                                        I18n.get(
-                                                MainActivity.this,
-                                                "已索引 " + res.optInt("files", 0) + " 個檔案，開始規劃簡報",
-                                                "Indexed " + res.optInt("files", 0) + " files. Starting deck planning."),
-                                        Toast.LENGTH_LONG).show();
-                                startWorkspaceDeckCreation(
-                                        res.optString("workspaceId"));
-                            } else {
-                                Toast.makeText(
-                                        MainActivity.this,
-                                        "❌ " + res.optString("error"),
-                                        Toast.LENGTH_LONG).show();
-                                if (activeTab == 1) renderDecksPage();
-                            }
-                        }
-                    });
-                }
-            }, "crew-deck-workspace-index").start();
-            return;
-        }
-
-        if (requestCode == 741 && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            Toast.makeText(this, I18n.get(this, "正在匯入 Deck…", "Importing Deck..."), Toast.LENGTH_SHORT).show();
-            org.json.JSONObject res = DeckRepository.importDeckTree(this, data.getData());
-            if (res.optBoolean("success", false)) {
-                Toast.makeText(this, res.optString("message"), Toast.LENGTH_LONG).show();
-                if (activeTab == 1) renderDecksPage();
-            } else {
-                Toast.makeText(this, "❌ " + res.optString("error"), Toast.LENGTH_LONG).show();
-            }
-        }
     }
 
     @Override

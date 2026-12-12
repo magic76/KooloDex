@@ -66,7 +66,6 @@ final class NativeGeminiLiveClient {
     private final LiveAudioController liveAudioController;
     private final GeminiLiveTurnHandler geminiLiveTurnHandler;
     private final ObservationVerificationController observationVerificationController;
-    private final DeckRuntimeController deckRuntimeController;
     private final MemoryRuleController memoryRuleController;
     private final ToolExecutionCoordinator toolExecutionCoordinator;
     private final java.util.HashSet<String> injectedAppPlaybooks = new java.util.HashSet<String>();
@@ -142,10 +141,8 @@ final class NativeGeminiLiveClient {
     // different WebSocket frames. Extended Thinking can also emit multiple
     // completed speech utterances before the interaction becomes idle.
     private boolean currentModelTurnHadToolCall = false;
-    private boolean currentModelTurnBlocksDeckAutoAdvance = false;
     private boolean currentModelTurnProducedSpeech = false;
     // 0047: transcript text is not audible-output proof.
-    private boolean currentModelTurnReceivedAudio = false;
     private String lastReportedInteractionStatus = "";
     private long lastAppOpenRecoveryGeneration = -1L;
     private long lastNoToolTurnTraceGeneration = -1L;
@@ -397,42 +394,6 @@ final class NativeGeminiLiveClient {
                     }
                 });
 
-        this.deckRuntimeController = new DeckRuntimeController(
-                new DeckRuntimeController.Host() {
-                    @Override public boolean isRunning() {
-                        return NativeGeminiLiveClient.this.running;
-                    }
-
-                    @Override public boolean hasLiveSession() {
-                        return NativeGeminiLiveClient.this.liveConnection.isAvailable();
-                    }
-
-                    @Override public boolean isInterruptedCurrentTurn() {
-                        return NativeGeminiLiveClient.this.interruptedCurrentTurn;
-                    }
-
-                    @Override public boolean isAgentMuted() {
-                        return NativeGeminiLiveClient.this.agentMuted;
-                    }
-
-                    @Override public long lastPlaybackActiveAt() {
-                        return NativeGeminiLiveClient.this.liveAudioController
-                                .getLastPlaybackActiveAt();
-                    }
-
-                    @Override public void resetModelTurnState() {
-                        NativeGeminiLiveClient.this.resetCurrentModelTurnState();
-                    }
-
-                    @Override public void sendInternalDirective(String text) {
-                        NativeGeminiLiveClient.this.sendInternalAgentDirective(text);
-                    }
-
-                    @Override public void reportStage(String text) {
-                        NativeGeminiLiveClient.this.reportStage(text);
-                    }
-                });
-
         this.memoryRuleController = new MemoryRuleController(
                 this.appContext,
                 new MemoryRuleController.Host() {
@@ -452,7 +413,6 @@ final class NativeGeminiLiveClient {
 
         this.toolExecutionCoordinator = new ToolExecutionCoordinator(
                 this.runtimeToolExecutor,
-                this.deckRuntimeController,
                 new ToolExecutionCoordinator.Host() {
                     @Override public JSONObject getSelectedRegionForTool()
                             throws Exception {
@@ -1261,25 +1221,6 @@ final class NativeGeminiLiveClient {
         }
     };
     private volatile boolean allowVoiceInterruption = true; // 🎙️ 語音插話：預設開啟（隨時自由說話打斷 AI；若關閉則為防插話保護模式）
-    boolean isDeckAutoAdvanceActive() {
-        return deckRuntimeController.isAutoAdvanceActive();
-    }
-    void setDeckAutoAdvanceActive(boolean active) {
-        deckRuntimeController.setAutoAdvanceActive(active);
-    }
-
-    void configureDeckStartup(String mode, String deckId) {
-        deckRuntimeController.configureStartup(mode, deckId);
-    }
-
-    void configureDeckStartup(String mode, String deckId, String workspaceId) {
-        deckRuntimeController.configureStartup(mode, deckId, workspaceId);
-    }
-
-
-
-
-
     boolean isAgentMuted() { return agentMuted; }
 
     boolean isAppTeachModeArmed() {
@@ -1367,7 +1308,6 @@ final class NativeGeminiLiveClient {
 
     private void markCurrentTurnInterrupted() {
         interruptedCurrentTurn = true;
-        deckRuntimeController.onTurnInterrupted();
         interruptionHandler.removeCallbacks(clearInterruptedFallback);
         interruptionHandler.postDelayed(clearInterruptedFallback, 1800);
     }
@@ -1388,7 +1328,6 @@ final class NativeGeminiLiveClient {
         observationVerificationController.clearSemanticTransient();
         workingContext.clear();
         cancelAgentTask("通話已結束");
-        deckRuntimeController.cancelAutoAdvance();
         resetCurrentModelTurnState();
         running = false;
         setupReady = false;
@@ -1476,8 +1415,6 @@ final class NativeGeminiLiveClient {
             setupReady = true;
             reportStage("🎙️ 已連線，直接說話");
             liveAudioController.start();
-            deckRuntimeController.dispatchStartupIfNeeded(
-                    setupReady);
             return;
         }
 
@@ -1658,7 +1595,6 @@ final class NativeGeminiLiveClient {
             }
             if (isStopAgentTaskPhrase(
                     effectiveUserInput)) {
-                deckRuntimeController.cancelAutoAdvance();
                 cancelAgentTask(
                         "使用者語音停止任務");
             } else if (memoryRuleController.processInput(
@@ -1693,9 +1629,7 @@ final class NativeGeminiLiveClient {
                 liveTurnCoordinator.openOperationalGeneration(
                         userIntentGeneration);
             }
-            markCurrentModelTurnToolCall(
-                    toolCallsAllowDeckNarrationAdvance(
-                            frame.toolCalls));
+            markCurrentModelTurnToolCall();
             agentResponseCoordinator.clear();
             for (int i = 0;
                     i < frame.toolCalls.length();
@@ -1952,9 +1886,6 @@ final class NativeGeminiLiveClient {
     }
 
     private void finishModelUtterance(boolean interactionComplete) {
-        boolean deckNarrationTurn =
-                shouldAutoAdvanceDeckAfterCurrentTurn();
-        boolean deckTurnWasInterrupted = interruptedCurrentTurn;
 
         liveAudioController.finishTurn();
         visualHoldUntil = System.currentTimeMillis() + 1000;
@@ -1972,9 +1903,6 @@ final class NativeGeminiLiveClient {
         }
         closeOperationalGenerationIfIdle();
         clearExpiredInternalDirectiveTurn();
-        deckRuntimeController.onNarrationTurnComplete(
-                deckNarrationTurn,
-                deckTurnWasInterrupted);
         resetCurrentModelTurnState();
     }
 
@@ -1999,19 +1927,6 @@ final class NativeGeminiLiveClient {
                     && !frame.turnComplete && !modelAudioPresent) {
                 reportStage("🎙️ 已就緒，請說話");
             }
-        }
-    }
-
-    /**
-     * 0054: auto-advance after audible narration. A Deck-only tool call may
-     * precede that narration in the same model turn; unrelated tools still block it.
-     */
-    private boolean shouldAutoAdvanceDeckAfterCurrentTurn() {
-        synchronized (agentLock) {
-            return DeckTurnAdvancePolicy.shouldAdvance(
-                    currentModelTurnProducedSpeech,
-                    currentModelTurnReceivedAudio,
-                    currentModelTurnBlocksDeckAutoAdvance);
         }
     }
 
@@ -2515,11 +2430,7 @@ final class NativeGeminiLiveClient {
         setup.put("inputAudioTranscription", inputAudioTranscription);
         setup.put("outputAudioTranscription", new JSONObject());
         JSONArray modelTools =
-                LiveToolCatalog.build(
-                        deckRuntimeController.isSessionMode(),
-                        deckRuntimeController.isCreateStartup(),
-                        deckRuntimeController.isPresentStartup(),
-                        deckRuntimeController.hasWorkspaceStartup());
+                LiveToolCatalog.build();
         if (model.usesThinking()) {
             for (int i = 0; i < modelTools.length(); i++) {
                 JSONObject declaration = modelTools.optJSONObject(i);
@@ -2545,17 +2456,10 @@ final class NativeGeminiLiveClient {
         setup.put("tools", new JSONArray().put(new JSONObject().put(
                 "functionDeclarations", modelTools)));
         String customPrompt = this.customPrompt;
-        String deckInstruction = "";
-        if (deckRuntimeController.isSessionMode()) {
-            deckInstruction = deckRuntimeController.isCreateStartup()
-                    ? LivePrompt.DECK_CREATE
-                    : LivePrompt.DECK;
-        }
         String personality =
                 "Speaking personality: " + personalityInstruction();
         String baseInstruction = LivePrompt.CORE + "\n" + LivePrompt.NATURAL_VOICE
-                + "\n" + personality
-                + (deckInstruction.isEmpty() ? "" : "\n" + deckInstruction);
+                + "\n" + personality;
         String sessionContext = SessionContextSnapshot.systemInstruction(
                 appContext,
                 currentForegroundPackageName());
@@ -2586,9 +2490,6 @@ final class NativeGeminiLiveClient {
         contextPayloadAudit.logSetupComponent(
                 "personality",
                 ContextPayloadBudget.utf8Bytes(personality));
-        contextPayloadAudit.logSetupComponent(
-                "deck_instruction",
-                ContextPayloadBudget.utf8Bytes(deckInstruction));
         contextPayloadAudit.logSetupComponent(
                 "session_context",
                 ContextPayloadBudget.utf8Bytes(sessionContext));
@@ -4570,11 +4471,6 @@ final class NativeGeminiLiveClient {
     }
 
     private String buildAgentSignature(String name, JSONObject args) {
-        // Each advance has a different logical position, so it is not a model loop.
-        if ("advance_deck".equals(name)) {
-            return name + ":" + args.toString()
-                    + ":at=" + deckRuntimeController.activeIndex();
-        }
         return name + ":" + args.toString();
     }
 
@@ -4762,34 +4658,16 @@ final class NativeGeminiLiveClient {
         agentTaskCoordinator.appendFinalText(text);
     }
 
-    private void markCurrentModelTurnToolCall(
-            boolean allowsDeckNarrationAdvance) {
+    private void markCurrentModelTurnToolCall() {
         synchronized (agentLock) {
             currentModelTurnHadToolCall = true;
-            if (!allowsDeckNarrationAdvance) {
-                currentModelTurnBlocksDeckAutoAdvance = true;
-            }
             // Any speech before a later tool call was intermediate, not final.
             currentModelTurnProducedSpeech = false;
         }
     }
 
-    private boolean toolCallsAllowDeckNarrationAdvance(JSONArray calls) {
-        if (calls == null || calls.length() == 0) return false;
-        for (int i = 0; i < calls.length(); i++) {
-            JSONObject call = calls.optJSONObject(i);
-            if (call == null) return false;
-            String name = call.optString("name", "").trim();
-            if (!deckRuntimeController.handles(name)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void noteCurrentModelTurnAudioReceived(int bytes) {
         synchronized (agentLock) {
-            currentModelTurnReceivedAudio = true;
             liveAudioController.notePcmReceived(bytes);
         }
         Log.d(TAG, "0047 Gemini PCM received: " + bytes + " bytes");
@@ -4814,7 +4692,6 @@ final class NativeGeminiLiveClient {
             hadToolCall = currentModelTurnHadToolCall;
             producedSpeech = currentModelTurnProducedSpeech;
             currentModelTurnHadToolCall = false;
-            currentModelTurnBlocksDeckAutoAdvance = false;
             currentModelTurnProducedSpeech = false;
         }
         if (hadToolCall && !producedSpeech) {
@@ -4827,9 +4704,7 @@ final class NativeGeminiLiveClient {
     private void resetCurrentModelTurnState() {
         synchronized (agentLock) {
             currentModelTurnHadToolCall = false;
-            currentModelTurnBlocksDeckAutoAdvance = false;
             currentModelTurnProducedSpeech = false;
-            currentModelTurnReceivedAudio = false;
         }
     }
 
@@ -7213,8 +7088,7 @@ final class NativeGeminiLiveClient {
     }
 
     private String currentAppPlaybookInstruction() {
-        if (appPlaybookStore == null
-                || deckRuntimeController.hasStartupMode()) {
+        if (appPlaybookStore == null) {
             return "";
         }
         try {
@@ -8521,10 +8395,6 @@ final class NativeGeminiLiveClient {
 
     private void sendToolResponse(String id, String name, JSONObject result) throws Exception {
         boolean toolSuccess = result != null && result.optBoolean("success", false);
-        if (deckRuntimeController.hasActiveDeck()
-                && name.contains("deck")) {
-            result.put("modeInstructions", LivePrompt.DECK);
-        }
 
         // Keep the complete Runtime result for logs/task history, but give Live
         // only a stable phone-control contract plus a compact goal-progress

@@ -71,7 +71,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/RuntimeToolRouting.java" \
   "$SRC/RuntimeOwnedSearchVerificationPolicy.java" \
   "$SRC/ToolIntentRoutingPolicy.java" \
-  "$SRC/DeckTurnAdvancePolicy.java" \
   "$SRC/UiChangeSignal.java" \
   "$SRC/RuntimeUiState.java" \
   "$SRC/LearnedUiScopePolicy.java" \
@@ -168,7 +167,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/RuntimeToolRoutingTest.java" \
   "$ROOT/tests/RuntimeOwnedSearchVerificationPolicyTest.java" \
   "$ROOT/tests/ToolIntentRoutingPolicyTest.java" \
-  "$ROOT/tests/DeckTurnAdvancePolicyTest.java" \
   "$ROOT/tests/UiChangeSignalTest.java" \
   "$ROOT/tests/RuntimeUiStateTest.java" \
   "$ROOT/tests/LearnedUiScopePolicyTest.java" \
@@ -280,7 +278,6 @@ java -cp "$OUT" com.crewpocket.helper.ToolCallDispatchLedgerTest
 java -cp "$OUT" com.crewpocket.helper.RuntimeToolRoutingTest
 java -cp "$OUT" com.crewpocket.helper.RuntimeOwnedSearchVerificationPolicyTest
 java -cp "$OUT" com.crewpocket.helper.ToolIntentRoutingPolicyTest
-java -cp "$OUT" com.crewpocket.helper.DeckTurnAdvancePolicyTest
 java -cp "$OUT" com.crewpocket.helper.UiChangeSignalTest
 java -cp "$OUT" com.crewpocket.helper.RuntimeUiStateTest
 java -cp "$OUT" com.crewpocket.helper.LearnedUiScopePolicyTest
