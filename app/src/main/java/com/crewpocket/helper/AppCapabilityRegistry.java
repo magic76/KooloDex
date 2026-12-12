@@ -10,7 +10,7 @@ import java.util.HashSet;
 /**
  * Runtime view of app capabilities.
  *
- * Priority: local user definition > synced remote definition > bounded standard
+ * Priority: local user definition > bounded standard
  * Android intent probe. Unknown apps simply return no capabilities and keep the
  * normal Accessibility/Vision Agent fallback.
  */

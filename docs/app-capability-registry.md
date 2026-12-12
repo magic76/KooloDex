@@ -1,3 +1,5 @@
+> **Remote registry sync retired.** This document describes a historical protocol; current releases use built-in detection and user-configured local capabilities only. Previously synced data is retained on disk but is not used.
+
 # App Capability Registry
 
 Crew Helper can execute declarative low-risk App fast paths without shipping a
