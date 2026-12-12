@@ -133,7 +133,6 @@ final class NativeGeminiLiveClient {
     private final VoiceExecutionGuard voiceExecutionGuard =
             new VoiceExecutionGuard();
     private volatile long runtimeSendCurrentHandledGeneration = -1L;
-    private AudioIncidentRecorder audioIncidentRecorder;
     private volatile PendingCondition pendingCondition = null;
     private final Object pendingChoiceLock = new Object();
     private PendingUiChoice pendingUiChoice;
@@ -318,8 +317,6 @@ final class NativeGeminiLiveClient {
                         this.phoneRuntimeExecutor,
                         this.agentRuntimeV2,
                         this.workingContext);
-        this.audioIncidentRecorder = this.appContext == null
-                ? null : new AudioIncidentRecorder(this.appContext);
         this.liveAudioController = new LiveAudioController(
                 this.audioOutput,
                 new LiveAudioController.Host() {
@@ -373,20 +370,6 @@ final class NativeGeminiLiveClient {
                             boolean sending) {
                         NativeGeminiLiveClient.this.listener.onMicrophoneLevel(
                                 dbfs, gateDbfs, sending);
-                    }
-
-                    @Override public void onUpstreamPcm(
-                            byte[] pcm,
-                            int count,
-                            double rms,
-                            double noiseFloor,
-                            double gateThreshold) {
-                        AudioIncidentRecorder recorder =
-                                NativeGeminiLiveClient.this.audioIncidentRecorder;
-                        if (recorder != null) {
-                            recorder.onUpstreamPcm(
-                                    pcm, count, rms, noiseFloor, gateThreshold);
-                        }
                     }
 
                     @Override public void onFailure(
@@ -1066,8 +1049,7 @@ final class NativeGeminiLiveClient {
                 || text == null || text.trim().isEmpty()) return false;
         try {
             String input = text.trim();
-            if (audioIncidentRecorder != null) audioIncidentRecorder.markTypedInput(input);
-
+    
             if (tryHandleRuntimeElementReferenceTurn(input)) {
                 listener.onTranscript("你", input);
                 return true;
@@ -1509,10 +1491,6 @@ final class NativeGeminiLiveClient {
         String completeUserInput = frame.inputText;
         if (!completeUserInput.isEmpty()) {
             clearPendingInternalDirectiveTurn();
-            if (audioIncidentRecorder != null) {
-                audioIncidentRecorder.onVoiceTranscript(
-                        completeUserInput);
-            }
             listener.onTranscript(
                     "你", completeUserInput);
 
@@ -3494,9 +3472,6 @@ final class NativeGeminiLiveClient {
         }
         PerformanceMetrics.markAgentToolStarted(
                 task.taskId, task.intentGeneration, name);
-        if (isMutationTool(name) && audioIncidentRecorder != null) {
-            audioIncidentRecorder.captureBeforeFirstMutation(task.taskId, name, args);
-        }
         final JSONObject recipeBeforeContext = workingContext.toJson();
         JSONObject result = new JSONObject();
         long toolStartedAt = android.os.SystemClock.elapsedRealtime();
