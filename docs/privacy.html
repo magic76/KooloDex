@@ -178,14 +178,14 @@
     <div class="header content-zh">
         <div class="badge">GOOGLE PLAY COMPLIANCE</div>
         <h1>Crew Helper 隱私權政策</h1>
-        <p>最後更新日期：2026 年 9 月 2 日 · 適用於 Crew Helper 行動應用程式</p>
+        <p>最後更新日期：2026 年 12 月 13 日 · 適用於 Crew Helper 行動應用程式</p>
     </div>
 
     <!-- HEADER (EN) -->
     <div class="header content-en">
         <div class="badge">GOOGLE PLAY COMPLIANCE</div>
         <h1>Crew Helper Privacy Policy</h1>
-        <p>Last Updated: September 2, 2026 · Applies to Crew Helper Mobile Application</p>
+        <p>Last Updated: December 13, 2026 · Applies to Crew Helper Mobile Application</p>
     </div>
 
     <!-- SECTION 1: OVERVIEW -->
@@ -212,15 +212,15 @@
             <li><strong>使用目的：</strong>讀取當前螢幕上的可見 UI 元素（如按鈕標籤、文字內容），使 AI 語音助理能夠理解您所看見的畫面，並在您<strong>發出明確語音指令時</strong>（例如「點擊確認」、「往下滑」），代替您執行點擊、滑動與輸入。</li>
             <li><strong>嚴格的安全邊界：</strong>
                 <ul>
-                    <li>絕不收集、記錄或傳輸任何密碼、信用卡資訊、銀行帳號或驗證碼（OTP）。</li>
-                    <li>非主動監控：僅在您主動喚醒或進行語音對話並授權時進行即時節點檢索。</li>
+                    <li>Runtime 設有敏感操作限制與資料遮蔽機制，但無法保證辨識所有敏感資訊。請勿在 AI 使用期間顯示密碼、信用卡、銀行帳號或驗證碼（OTP）。</li>
+                    <li>在使用者啟動的任務中檢索畫面節點；明確要求的限時條件等待也可能在語音對話之外檢查畫面。</li>
                     <li>絕不用於變更使用者設定或阻止使用者停用任何應用程式。</li>
                 </ul>
             </li>
             <li><strong>使用者完全控制權：</strong>無障礙權限完全由使用者自主決定。您隨時可於系統「設定 > 無障礙」中隨時關閉或撤銷授權。</li>
         </ul>
         <div class="alert-box important">
-            <strong>聲明：</strong>我們絕不會透過 Accessibility API 收集個人敏感識別資料並儲存於遠端伺服器。
+            <strong>聲明：</strong>完成使用者任務所需的畫面文字與語意節點可能直接傳送至 Google Gemini 作為模型上下文；Google 的資料處理及保留方式依其服務條款及設定而定。
         </div>
     </div>
     <div class="card content-en">
@@ -230,15 +230,15 @@
             <li><strong>Purpose of Use:</strong> To inspect visible on-screen UI components (such as button labels, descriptions, and text fields), allowing the AI voice model to understand your current screen context and perform precise taps, scrolls, or text entries <strong>only upon your explicit voice commands</strong> (e.g., "Tap Submit", "Scroll Down").</li>
             <li><strong>Strict Safety Boundaries:</strong>
                 <ul>
-                    <li>NEVER collects, stores, or logs sensitive user information such as passwords, payment cards, banking credentials, or two-factor authentication (OTP) codes.</li>
-                    <li>No passive surveillance: UI elements are inspected ephemerally only during active voice sessions upon your request.</li>
+                    <li>Runtime uses sensitive-action safeguards and redaction, but cannot guarantee detection of every sensitive field. Avoid displaying passwords, payment cards, banking credentials or OTP codes during AI use.</li>
+                    <li>UI elements are inspected for user-initiated tasks. Explicitly requested, bounded condition waits may inspect the screen outside a voice session.</li>
                     <li>Never modifies system security settings or prevents users from disabling any applications.</li>
                 </ul>
             </li>
             <li><strong>User Sovereignty:</strong> You retain full control and can enable or revoke the Accessibility permission at any time via Android Settings > Accessibility.</li>
         </ul>
         <div class="alert-box important">
-            <strong>Declaration:</strong> No personal or sensitive data inspected via the AccessibilityService API is retained or harvested for profiling or remote server storage.
+            <strong>Declaration:</strong> Screen text and semantic UI context needed for a user task may be transmitted directly to Google Gemini. Google's processing and retention are governed by its applicable terms and settings.
         </div>
     </div>
 
@@ -248,8 +248,8 @@
         <p>當您啟動語音通話或使用浮動語音泡泡時，本應用程式會存取麥克風（<code>RECORD_AUDIO</code> / <code>FOREGROUND_SERVICE_MICROPHONE</code>）：</p>
         <ul>
             <li><strong>即時串流：</strong>麥克風擷取的 PCM 音訊會透過加密安全通道（WSS / TLS）直接串流傳送給 Google Gemini Live 服務進行即時語音對話與意圖辨識。</li>
-            <li><strong>即時處理與不存檔：</strong>語音資料僅於對話期間即時串流傳輸，本應用程式在本機不會錄音並保存為音訊檔案。</li>
-            <li><strong>語音打斷感知：</strong>本地端即時演算法僅計算輸入音訊能量（RMS）以達成零延遲打斷 AI 回覆，計算完畢即拋棄。</li>
+            <li><strong>即時處理與不存檔：</strong>目前版本即時處理語音，不再建立除錯錄音檔。選用喚醒詞功能時，麥克風會在本機進行喚醒詞辨識。舊版本建立的除錯錄音可能仍保留於裝置。</li>
+            <li><strong>語音打斷感知：</strong>本地端進行語音活動偵測及回音消除，以支援語音打斷。</li>
         </ul>
     </div>
     <div class="card content-en">
@@ -257,8 +257,8 @@
         <p>When you start a voice session or interact with the floating bubble, the Application requests microphone access (<code>RECORD_AUDIO</code> / <code>FOREGROUND_SERVICE_MICROPHONE</code>):</p>
         <ul>
             <li><strong>Realtime Streaming:</strong> Captured PCM audio is streamed over encrypted secure protocols (WSS / TLS) directly to Google Gemini Live API for low-latency bidirectional voice communication.</li>
-            <li><strong>Ephemeral Processing:</strong> Audio streams are strictly processed in realtime. The Application does NOT record, store, or archive your voice recordings on device or external storage.</li>
-            <li><strong>Local VAD (Voice Activity Detection):</strong> Local RMS voice energy calculations are computed in memory solely for instant interruption capability and immediately discarded.</li>
+            <li><strong>Ephemeral Processing:</strong> The current version processes audio in real time and no longer creates debug audio recordings. Optional wake-word detection processes microphone audio locally. Debug recordings from older versions may remain on the device.</li>
+            <li><strong>Local VAD (Voice Activity Detection):</strong> Local voice activity detection and echo cancellation support voice interruption.</li>
         </ul>
     </div>
 
@@ -267,14 +267,14 @@
         <h2>📸 4. 相機與螢幕截圖</h2>
         <ul>
             <li><strong>相機權限（<code>CAMERA</code>）：</strong>僅在您明確要求 AI「看看我周圍」或開啟實體相機預覽時啟動，影像透過加密傳輸至視覺模型進行即時分析。</li>
-            <li><strong>螢幕影像：</strong>僅在無法透過 Accessibility 語意節點辨識畫面時，依您的要求截取當前畫面片段供視覺模型解答，處理完畢即銷毀。</li>
+            <li><strong>螢幕影像：</strong>執行畫面檢查、使用者選取區域或視覺任務時，可能擷取螢幕影像並傳送至 Gemini。截圖可能保留在應用程式本機 captures 目錄，不保證處理後立即刪除。</li>
         </ul>
     </div>
     <div class="card content-en">
         <h2>📸 4. Camera & Screen Capture</h2>
         <ul>
             <li><strong>Camera (<code>CAMERA</code>):</strong> Activated ONLY when you explicitly prompt the AI to observe your physical surroundings or launch visual assistant mode. Visual frames are transmitted via TLS to the vision model for realtime recognition.</li>
-            <li><strong>Screen Captures:</strong> Acquired ephemerally only when semantic UI nodes are unavailable to provide multimodal context, and discarded immediately after processing.</li>
+            <li><strong>Screen Captures:</strong> Screen inspection, user-selected regions and visual tasks may capture and send screenshots to Gemini. Captures may remain in the application's local captures directory and are not guaranteed to be deleted immediately.</li>
         </ul>
     </div>
 
@@ -283,7 +283,7 @@
         <h2>🔑 5. API 金鑰與本機設定儲存</h2>
         <p>本應用程式採用 **BYOK (Bring Your Own Key)** 自備金鑰架構：</p>
         <ul>
-            <li>您所輸入的 Google Gemini API Key 會妥善保存在您手機本機的專屬加密 <code>SharedPreferences</code> 容器中。</li>
+            <li>Google Gemini API Key 以 Android Keystore 支援的加密儲存保存在裝置上。App Skills、偏好設定與部分診斷紀錄亦保存在本機。</li>
             <li>金鑰僅用於您的裝置向官方 Google API 建立連線，絕不上傳至任何未經授權的第三方伺服器。</li>
         </ul>
     </div>
@@ -291,7 +291,7 @@
         <h2>🔑 5. API Keys & Local Storage</h2>
         <p>The Application utilizes a **BYOK (Bring Your Own Key)** architecture:</p>
         <ul>
-            <li>Your Google Gemini API Key is saved securely within the Application's private on-device <code>SharedPreferences</code> container.</li>
+            <li>Your Gemini API key uses Android Keystore-backed encrypted storage. App Skills, preferences and some diagnostics are also stored locally.</li>
             <li>The key is used solely to authenticate direct calls between your device and official Google API endpoints, never uploaded to third parties.</li>
         </ul>
     </div>
@@ -299,20 +299,20 @@
     <!-- SECTION 6: DATA DELETION & CONTACT -->
     <div class="card content-zh">
         <h2>🗑️ 6. 資料刪除與聯絡我們</h2>
-        <p>由於本應用程式所有金鑰與設定均儲存於您的手機本機，當您在系統中「清除應用程式資料」或「解除安裝本 App」時，所有本機設定與金鑰將會被永久徹底刪除。</p>
+        <p>清除應用程式資料或解除安裝可移除應用程式私有儲存中的資料，但不會刪除外部匯出檔、備份、舊版外部儲存檔案或 Google 已接收的資料。Google 端資料請依其服務政策管理。</p>
         <p>若您對本隱私權政策或無障礙服務使用有任何疑問，歡迎透過以下方式聯絡開發團隊：</p>
         <ul>
             <li><strong>開發團隊：</strong>Crew Pocket Engineering Team</li>
-            <li><strong>支援專區 / GitHub：</strong><a href="https://github.com/magic76/crew-pocket" target="_blank">https://github.com/magic76/crew-pocket</a></li>
+            <li><strong>支援專區 / GitHub：</strong><a href="https://github.com/magic76/crew-helper" target="_blank">https://github.com/magic76/crew-helper</a></li>
         </ul>
     </div>
     <div class="card content-en">
         <h2>🗑️ 6. Data Deletion & Contact Us</h2>
-        <p>Because all settings and keys are stored locally on your device, clearing app storage or uninstalling the Application permanently removes all associated data.</p>
+        <p>Clearing app data or uninstalling removes private app storage but does not remove exported files, backups, older external storage files or data already received by Google. Manage provider-side data under Google's applicable policies.</p>
         <p>If you have any questions or feedback regarding this Privacy Policy, please contact our team:</p>
         <ul>
             <li><strong>Developer:</strong> Crew Pocket Engineering Team</li>
-            <li><strong>Support & Issues:</strong> <a href="https://github.com/magic76/crew-pocket" target="_blank">https://github.com/magic76/crew-pocket</a></li>
+            <li><strong>Support & Issues:</strong> <a href="https://github.com/magic76/crew-helper" target="_blank">https://github.com/magic76/crew-helper</a></li>
         </ul>
     </div>
 
