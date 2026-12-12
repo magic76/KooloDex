@@ -1,6 +1,6 @@
 # Helper Coach v1 — shared protocol (proposal)
 
-Status: **v1 contract and Android implementation draft**. The implementation is opt-in and remains subject to CI and device verification; this document does not claim that the end-to-end flow has passed on a device.
+Status: **Retired on 2026-12-12. Historical reference only.** The Android Helper implementation, event delivery, pairing UI and skill staging are removed. `/coach/v1` requests return HTTP 410 Gone; no new coaching integrations should use this contract.
 
 ## Goal
 Crew Pocket acts as a teacher; Crew Helper owns Android permissions, executes actions, and reports evidence. Pocket may diagnose, suggest an existing skill, propose a new skill, or propose a source-code patch. Pocket never silently changes Helper's code, installs an APK, or executes privileged operations.

@@ -132,13 +132,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/ContextPayloadBudget.java" \
   "$SRC/ScreenItemPriorityPolicy.java" \
   "$SRC/SecretMigrationPolicy.java" \
-  "$SRC/HelperCoachAuthPolicy.java" \
-  "$SRC/HelperCoachRuntimePolicy.java" \
-  "$SRC/HelperCoachActionResultPolicy.java" \
-  "$SRC/HelperCoachTaskReceiptPolicy.java" \
-  "$SRC/HelperCoachTaskOutcomePolicy.java" \
-  "$SRC/HelperCoachSkillLifecyclePolicy.java" \
-  "$SRC/HelperCoachTime.java" \
   "$ROOT/tests/RetiredVirtualDisplayPolicyTest.java" \
   "$ROOT/tests/CameraCapturePolicyTest.java" \
   "$ROOT/tests/SendAuthorizationTest.java" \
@@ -249,13 +242,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/ContextPayloadBudgetTest.java" \
   "$ROOT/tests/ScreenItemPriorityPolicyTest.java" \
   "$ROOT/tests/SecretMigrationPolicyTest.java" \
-  "$ROOT/tests/HelperCoachAuthPolicyTest.java" \
-  "$ROOT/tests/HelperCoachRuntimePolicyTest.java" \
-  "$ROOT/tests/HelperCoachActionResultPolicyTest.java" \
-  "$ROOT/tests/HelperCoachTaskReceiptPolicyTest.java" \
-  "$ROOT/tests/HelperCoachTaskOutcomePolicyTest.java" \
-  "$ROOT/tests/HelperCoachSkillLifecyclePolicyTest.java" \
-  "$ROOT/tests/HelperCoachTimeTest.java" \
   "$ROOT/tests/AgentReplayRunner.java"
 
 java -cp "$OUT" com.crewpocket.helper.RetiredVirtualDisplayPolicyTest
@@ -374,10 +360,14 @@ if command -v python3 >/dev/null 2>&1; then
 fi
 
 java -cp "$OUT" com.crewpocket.helper.SecretMigrationPolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachAuthPolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachRuntimePolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachActionResultPolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachTaskReceiptPolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachTaskOutcomePolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachSkillLifecyclePolicyTest
-java -cp "$OUT" com.crewpocket.helper.HelperCoachTimeTest
+
+# The retired coach must not have a live bridge, UI, or event producer.
+if grep -nE 'HelperCoachBridge|HelperCoachRegistryStore|recordCoachResponseObservation|addPocketCoachSettings|addCoachRegistrySection|isHelperCoachEnabled' \
+    "$SRC/NativeGeminiLiveClient.java" "$SRC/CrewAccessibilityService.java" \
+    "$SRC/CrewExperienceActivity.java" "$SRC/AgentInspectorStore.java" "$SRC/AppConfig.java"; then
+  echo "Retired Pocket Coach implementation is still wired into production" >&2
+  exit 1
+fi
+grep -Fq 'COACH_REMOVED' "$SRC/CrewAccessibilityService.java"
+grep -Fq 'helper_coach_pairing_secret' "$SRC/AppConfig.java"
+grep -Fq 'refinedMemoryRefinery.observeCompletedTask(' "$SRC/NativeGeminiLiveClient.java"
