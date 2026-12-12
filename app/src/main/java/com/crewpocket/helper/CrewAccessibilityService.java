@@ -39,8 +39,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 import java.util.List;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.Executor;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -520,13 +518,6 @@ public class CrewAccessibilityService extends AccessibilityService {
         return body;
     }
 
-    private static String headerValue(String line) {
-        if (line == null) return "";
-        int colon = line.indexOf(':');
-        return colon < 0 || colon + 1 >= line.length()
-                ? "" : line.substring(colon + 1).trim();
-    }
-
     private void handleSocketRequest(final Socket socket) {
         try {
             socket.setSoTimeout(5000);
@@ -548,7 +539,6 @@ public class CrewAccessibilityService extends AccessibilityService {
             boolean chunked = false;
             boolean invalidContentLength = false;
             boolean headersComplete = false;
-            Map<String, String> coachHeaders = new HashMap<String, String>();
             while ((line = readBridgeHttpLine(input, 8192)) != null) {
                 headerBytes += line.length() + 2;
                 headerCount++;
@@ -572,48 +562,20 @@ public class CrewAccessibilityService extends AccessibilityService {
                     if (colon >= 0 && colon + 1 < line.length()) {
                         bridgeToken = line.substring(colon + 1).trim();
                     }
-                } else if (lowerLine.startsWith("x-coach-timestamp:")) {
-                    coachHeaders.put("x-coach-timestamp", headerValue(line));
-                } else if (lowerLine.startsWith("x-coach-nonce:")) {
-                    coachHeaders.put("x-coach-nonce", headerValue(line));
-                } else if (lowerLine.startsWith("x-coach-signature:")) {
-                    coachHeaders.put("x-coach-signature", headerValue(line));
                 } else if (lowerLine.startsWith("transfer-encoding:")) {
                     chunked = lowerLine.contains("chunked");
                 }
             }
 
-            boolean coachRoute = path.startsWith("/coach/v1");
             if (!headersComplete || invalidContentLength || contentLength < 0 || chunked) {
                 writeBridgeHttpJsonAndClose(socket, 400, "Bad Request",
                         "{\"success\":false,\"error\":\"INVALID_HTTP_BODY\"}");
                 return;
             }
-            if (coachRoute) {
-                if (contentLength > HelperCoachAuthPolicy.MAX_BODY_BYTES) {
-                    writeBridgeHttpJsonAndClose(socket, 413, "Payload Too Large",
-                            "{\"success\":false,\"error\":\"BODY_TOO_LARGE\"}");
-                    return;
-                }
-                byte[] rawBody = readBridgeHttpBody(input, contentLength);
-                if (rawBody == null) {
-                    writeBridgeHttpJsonAndClose(socket, 400, "Bad Request",
-                            "{\"success\":false,\"error\":\"INCOMPLETE_BODY\"}");
-                    return;
-                }
-                HelperCoachBridge coach = HelperCoachBridge.get(this);
-                HelperCoachBridge.HttpResponse coachResponse = coach == null
-                        ? null : coach.handleRequest(
-                                method, path, coachHeaders, rawBody);
-                if (coachResponse == null) {
-                    writeBridgeHttpJsonAndClose(socket, 503, "Service Unavailable",
-                            "{\"success\":false,\"error\":\"COACH_UNAVAILABLE\"}");
-                } else {
-                    writeBridgeHttpJsonAndClose(socket,
-                            coachResponse.statusCode,
-                            coachResponse.statusText,
-                            coachResponse.body);
-                }
+            // Retired Pocket Coach routes must never fall through to Runtime.
+            if (path.startsWith("/coach/v1")) {
+                writeBridgeHttpJsonAndClose(socket, 410, "Gone",
+                        "{\"success\":false,\"error\":\"COACH_REMOVED\"}");
                 return;
             }
 
