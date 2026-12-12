@@ -178,45 +178,16 @@ final class LiveToolCatalog {
                         .put("required", new JSONArray()
                                 .put("condition")
                                 .put("action"))));
-        tools.put(new JSONObject()
-                .put("name", "start_conversation_loop")
-                .put("description",
-                        "Start bounded delegated chatting in the CURRENT visible chat only when the user asks Crew to keep chatting or wait-and-continue. This creates the task-scoped SEND lease. Runtime verifies the current chat and enforces timeout/reply limits; a visible chat alone is not authority.")
-                .put("parameters", new JSONObject()
-                        .put("type", "OBJECT")
-                        .put("properties", new JSONObject()
-                                .put("max_replies", new JSONObject()
-                                        .put("type", "INTEGER")
-                                        .put("description", "Maximum automatic replies, default 10, Runtime hard max 20."))
-                                .put("timeout_minutes", new JSONObject()
-                                        .put("type", "INTEGER")
-                                        .put("description", "Lease duration, default 15 minutes, Runtime hard max 30.")))));
-        tools.put(new JSONObject()
-                .put("name", "continue_conversation_loop")
-                .put("description",
-                        "Conversation-loop control only. Use after inspect_ui when an Accessibility wake was only typing/UI noise and there is no new incoming message to answer. Runtime re-arms background event waiting; do not poll. No phone mutation.")
-                .put("parameters", new JSONObject()
-                        .put("type", "OBJECT")
-                        .put("properties", new JSONObject())));
-        tools.put(new JSONObject()
-                .put("name", "stop_conversation_loop")
-                .put("description",
-                        "Stop the currently active persistent conversation loop. Use for an explicit user request to stop/end/cancel the delegated conversation.")
-                .put("parameters", new JSONObject()
-                        .put("type", "OBJECT")
-                        .put("properties", new JSONObject())));
-
         tools.put(new JSONObject().put("name", "send_text").put("description",
-                "Submit one message in the CURRENT visible chat. Authority comes from this turn's explicit send request or an active conversation-loop lease. Runtime verifies the chat composer and send surface. For delegated chat, if Runtime requires a loop, start it once then retry. Never search/switch recipients for send_text. TYPE-only requests use phone_action(TYPE).")
+                "Submit one message in the CURRENT visible chat only on this turn’s explicit send request. Runtime verifies the chat composer and send surface. Never search/switch recipients for send_text. TYPE-only requests use phone_action(TYPE).")
                 .put("parameters", new JSONObject().put("type", "OBJECT")
                         .put("properties", new JSONObject()
                                 .put("text", new JSONObject().put("type", "STRING")
-                                        .put("description", "ACTIVE Conversation Loop: generate a concise reply from the new incoming message; no fresh user turn is required. Otherwise use the exact message text requested by this user turn.")))
+                                        .put("description", "Use the exact message text requested by this user turn.")))
                         .put("required", new JSONArray().put("text"))));
         tools.put(new JSONObject().put("name", "schedule_reminder").put("description", "Set a countdown timer / reminder in seconds. When time is up, the assistant vibrates and announces the message.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject().put("delay_seconds", new JSONObject().put("type", "NUMBER").put("description", "Delay in seconds, e.g. 300 for 5 minutes")).put("message", new JSONObject().put("type", "STRING").put("description", "Reminder text to speak when timer expires")).put("label", new JSONObject().put("type", "STRING").put("description", "Short label for the timer"))).put("required", new JSONArray().put("delay_seconds"))));
-        tools.put(new JSONObject().put("name", "start_screen_monitor").put("description", "Start periodic background screen checks or wait until a specific condition/text appears on screen.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject().put("interval_seconds", new JSONObject().put("type", "NUMBER").put("description", "Interval between checks in seconds (e.g. 60)")).put("duration_minutes", new JSONObject().put("type", "NUMBER").put("description", "Total monitoring duration in minutes (default 10)")).put("target_condition", new JSONObject().put("type", "STRING").put("description", "Optional text/word to look for on screen (e.g. '已送達', '完成')")).put("label", new JSONObject().put("type", "STRING").put("description", "Short task name"))).put("required", new JSONArray().put("interval_seconds"))));
-        tools.put(new JSONObject().put("name", "list_active_schedules").put("description", "List all currently active timers, background screen monitors, and countdowns with their remaining time.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject())));
-        tools.put(new JSONObject().put("name", "cancel_schedule").put("description", "Cancel one or all active timers/screen monitors.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject().put("task_id", new JSONObject().put("type", "STRING").put("description", "Optional task ID to cancel, e.g. 'timer_1'")).put("label_hint", new JSONObject().put("type", "STRING").put("description", "Optional keyword/label of the timer to cancel")).put("cancel_all", new JSONObject().put("type", "BOOLEAN").put("description", "Set true to cancel all active timers and monitors")))));
+        tools.put(new JSONObject().put("name", "list_active_schedules").put("description", "List all currently active timers and explicitly requested condition waits with their remaining time.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject())));
+        tools.put(new JSONObject().put("name", "cancel_schedule").put("description", "Cancel one or all active timers/condition waits.").put("parameters", new JSONObject().put("type", "OBJECT").put("properties", new JSONObject().put("task_id", new JSONObject().put("type", "STRING").put("description", "Optional task ID to cancel, e.g. 'timer_1'")).put("label_hint", new JSONObject().put("type", "STRING").put("description", "Optional keyword/label of the timer to cancel")).put("cancel_all", new JSONObject().put("type", "BOOLEAN").put("description", "Set true to cancel all active timers and condition waits")))));
         tools.put(new JSONObject().put("name", "take_screenshot").put("description", "Capture the phone screen ONLY when inspect_ui has no nodes (e.g. Canvas, Unity, WebGL, custom game UI) or user explicitly requests it."));
         tools.put(new JSONObject().put("name", "end_voice_session").put("description", "End the voice call only for an explicit call-ending command: '結束通話', '掛斷電話', or '退出語音助理'. Never infer this from '關閉', '退出', '再見', '先這樣', or a request to close an app, window, or feature."));
         JSONArray exposed = new JSONArray();
@@ -242,9 +213,6 @@ final class LiveToolCatalog {
                 || "list_active_schedules".equals(name)
                 || "cancel_schedule".equals(name)
                 || "send_text".equals(name)
-                || "start_conversation_loop".equals(name)
-                || "continue_conversation_loop".equals(name)
-                || "stop_conversation_loop".equals(name)
                 || "end_voice_session".equals(name);
     }
 
