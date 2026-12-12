@@ -503,35 +503,12 @@ final class NativeGeminiLiveClient {
                         return NativeGeminiLiveClient.this.takePhoto(args);
                     }
 
-                    @Override public JSONObject startScreenMonitor(
-                            JSONObject args) throws Exception {
-                        return NativeGeminiLiveClient.this
-                                .startScreenMonitor(args);
-                    }
-
                     @Override public JSONObject waitThenAction(
                             JSONObject args) throws Exception {
                         return NativeGeminiLiveClient.this
                                 .waitThenAction(args);
                     }
 
-                    @Override public JSONObject startConversationLoop(
-                            JSONObject args) throws Exception {
-                        return NativeGeminiLiveClient.this
-                                .startConversationLoop(args);
-                    }
-
-                    @Override public JSONObject continueConversationLoop(
-                            JSONObject args) throws Exception {
-                        return NativeGeminiLiveClient.this
-                                .continueConversationLoop(args);
-                    }
-
-                    @Override public JSONObject stopConversationLoop(
-                            JSONObject args) throws Exception {
-                        return NativeGeminiLiveClient.this
-                                .stopConversationLoop(args);
-                    }
                 });
 
         agentRuntimeV2.setListener(new AgentLedger.Listener() {
@@ -2023,8 +2000,6 @@ final class NativeGeminiLiveClient {
             return true;
         }
         return "send_text".equals(requestedName)
-                || "start_conversation_loop".equals(requestedName)
-                || "stop_conversation_loop".equals(requestedName)
                 || "end_voice_session".equals(requestedName)
                 || "wait_then_action".equals(requestedName)
                 || "cancel_schedule".equals(requestedName);
@@ -5259,135 +5234,6 @@ final class NativeGeminiLiveClient {
     }
 
 
-    private JSONObject startScreenMonitor(JSONObject args) throws Exception {
-        int interval = (int) args.optDouble("interval_seconds", 60);
-        int duration = (int) args.optDouble("duration_minutes", 10);
-        String cond = args.optString("target_condition", "");
-        String lbl = args.optString("label", "畫面巡檢");
-        ScheduledTaskManager mgr =
-                ScheduledTaskManager.getInstance(appContext);
-        ScheduledTaskManager.ScheduledTask task =
-                mgr.startScreenMonitor(
-                        lbl, interval, duration, cond, true);
-        return new JSONObject()
-                .put("success", true)
-                .put("task", task.toJson())
-                .put("message", "已啟動畫面監控：" + lbl);
-    }
-
-    private JSONObject startConversationLoop(JSONObject args)
-            throws Exception {
-        JSONObject safe = args == null ? new JSONObject() : args;
-        int maxReplies = safe.optInt("max_replies", 10);
-        int timeoutMinutes = safe.optInt("timeout_minutes", 15);
-
-        JSONObject chat = verifyCurrentChatOnScreen();
-        if (!chat.optBoolean("success", false)) {
-            return chat.put(
-                    "instruction",
-                    "請先停留在要聊天的聊天室畫面，再啟動自動聊天。Runtime 不會搜尋或切換對象。");
-        }
-
-        AgentTaskRecord ownerTask =
-                agentTaskCoordinator.active();
-        if (ownerTask == null
-                || ownerTask.finished
-                || ownerTask.cancelled) {
-            return runtimeBlocked(
-                    "DELEGATED_TASK_MISSING",
-                    "目前沒有可綁定的 Agent task；不要送訊息，重新從使用者目前目標建立任務。");
-        }
-
-        ConversationLoopRecipe.StartResult started =
-                conversationLoopRecipe.start(
-                        "",
-                        userIntentGeneration,
-                        maxReplies,
-                        timeoutMinutes);
-        if (!started.success) {
-            return runtimeBlocked(
-                    started.code,
-                    "無法建立目前聊天室的持續對話模式。");
-        }
-        delegatedSendLease.start(
-                ownerTask.taskId,
-                ownerTask.intentGeneration,
-                maxReplies,
-                timeoutMinutes);
-
-        workingContext.setPendingTask("CONVERSATION_LOOP");
-        setConversationWaitingVisual(false);
-        workingContext.recordAction(
-                "conversation_loop",
-                "model_started_current_chat");
-        reportStage("✓ 已啟動目前聊天室自動聊天");
-        try {
-            FloatingBubbleManager.getInstance(appContext)
-                    .showRuntimeUiState(
-                            RuntimeUiState.success(
-                                    "自動聊天已啟動",
-                                    "目前聊天室 · "
-                                            + timeoutMinutes
-                                            + " 分鐘 / 最多 "
-                                            + maxReplies
-                                            + " 則"));
-        } catch (Exception ignored) {}
-        return conversationLoopStatusJson()
-                .put("success", true)
-                .put("taskState", "IN_PROGRESS")
-                .put("nextRequirement", "CONTINUE_GOAL")
-                .put("conversationLoop", "READY_TO_SEND")
-                .put("instruction",
-                        "持續對話已綁定目前聊天視窗。不要搜尋聯絡人或切換聊天室；ACTIVE lease 已授權在目前聊天室後續回覆。");
-    }
-
-    private JSONObject continueConversationLoop(JSONObject args)
-            throws Exception {
-        AgentTaskRecord ownerTask = agentTaskCoordinator.active();
-        String ownerTaskId = ownerTask == null ? "" : ownerTask.taskId;
-        if (!conversationLoopRecipe.isActive()
-                || !delegatedSendLease.canSend(ownerTaskId)) {
-            return runtimeBlocked(
-                    "DELEGATED_SESSION_REQUIRED",
-                    "目前沒有有效的 delegated chat lease。若使用者的當前目標仍是持續代聊，呼叫 start_conversation_loop 建立 task-scoped lease；不要要求使用者重複授權。");
-        }
-
-        JSONObject semantic =
-                phoneRuntimeExecutor.get("/semantic_screen");
-        String fingerprint = semantic == null
-                ? "" : semantic.optString("fingerprint", "");
-        if (!conversationLoopRecipe.rearmWait(fingerprint)) {
-            return runtimeBlocked(
-                    "CONVERSATION_LOOP_CANNOT_WAIT",
-                    "對話租約已停止或到期。");
-        }
-
-        setConversationWaitingVisual(true);
-        armConversationLoopWaitAsync();
-        return conversationLoopStatusJson()
-                .put("success", true)
-                .put("taskState", "WAITING_BACKGROUND")
-                .put("conversationLoop", "WAITING_FOR_MESSAGE")
-                .put("instruction",
-                        "Runtime 已重新掛上 Accessibility event wait。不要 poll/inspect，等 Runtime 喚醒。");
-    }
-
-    private JSONObject stopConversationLoop(JSONObject args)
-            throws Exception {
-        boolean wasActive =
-                conversationLoopRecipe.isActive()
-                        || delegatedSendLease.isActive();
-        stopConversationDelegation("MODEL_OR_USER_STOP");
-        return conversationLoopStatusJson()
-                .put("success", true)
-                .put("taskState", "DONE")
-                .put("conversationLoop", "STOPPED")
-                .put("message",
-                        wasActive
-                                ? "已停止持續對話模式"
-                                : "目前沒有進行中的持續對話模式");
-    }
-
     private JSONObject conversationLoopStatusJson() {
         JSONObject out = new JSONObject();
         try {
@@ -8062,17 +7908,8 @@ final class NativeGeminiLiveClient {
     }
 
     private JSONObject delegatedSessionRequiredResult() {
-        JSONObject required = runtimeBlocked(
-                "DELEGATED_SESSION_REQUIRED",
-                "目前沒有單次 SEND authorization 或 task-scoped delegated chat lease。若使用者的當前目標是持續代聊、等待對方回覆後繼續處理，立刻呼叫 start_conversation_loop 一次，成功後再重試 send_text；不要要求使用者重複說『授權』。若使用者從未要求送訊息或代聊，則不要送。");
-        try {
-            required.put("taskState", "IN_PROGRESS")
-                    .put("recoverable", true)
-                    .put(
-                            "nextRequirement",
-                            "START_CONVERSATION_LOOP_IF_CURRENT_GOAL_IS_DELEGATED_CHAT");
-        } catch (Exception ignored) {}
-        return required;
+        return runtimeBlocked("SEND_AUTHORIZATION_REQUIRED",
+                "持續自動代聊已移除。只有使用者本次明確要求送出訊息才可以送出；否則先詢問，不得自行傳送。");
     }
 
     private JSONObject sendTextToPhone(JSONObject args) throws Exception {
@@ -8115,10 +7952,7 @@ final class NativeGeminiLiveClient {
                             "這一輪 SEND 已經 dispatch；不要再次送出。草稿操作本身不受此限制。");
         }
 
-        boolean delegatedSendAuthorized =
-                ConversationLoopPolicy.hasDelegatedSendAuthority(
-                        loopSend, userActionScope.canSend());
-        if (!delegatedSendAuthorized) {
+        if (!userActionScope.canSend()) {
             return delegatedSessionRequiredResult();
         }
 
@@ -8168,7 +8002,7 @@ final class NativeGeminiLiveClient {
         targetVerified = true;
 
         CommitGuard.Result commitDecision = CommitGuard.evaluate(
-                delegatedSendAuthorized,
+                userActionScope.canSend(),
                 !loopSend && userActionScope.isMessageCommitDispatched(),
                 targetVerificationRequired,
                 targetVerified,
