@@ -48,7 +48,6 @@ final class NativeGeminiLiveClient {
     private final Listener listener;
     /** App-owned storage must not depend on AccessibilityService being alive. */
     private final Context appContext;
-    private final NotebookToolHandler notebookToolHandler;
     private final AppPlaybookStore appPlaybookStore;
     private final AppCapabilityStore appCapabilityStore;
     private final AppCapabilityRegistry appCapabilityRegistry;
@@ -240,7 +239,6 @@ final class NativeGeminiLiveClient {
                     }
                 });
 
-        this.notebookToolHandler = new NotebookToolHandler(this.appContext);
         this.appPlaybookStore = new AppPlaybookStore(this.appContext);
         this.appCapabilityStore = new AppCapabilityStore(this.appContext);
         this.appCapabilityRegistry =
@@ -308,7 +306,6 @@ final class NativeGeminiLiveClient {
                 this.appContext, this.visionController);
         this.runtimeToolExecutor = new RuntimeToolExecutor(
                 this.appContext,
-                this.notebookToolHandler,
                 this.visionController,
                 this.phoneRuntimeExecutor);
         this.geminiLiveTurnHandler = new GeminiLiveTurnHandler();
@@ -7088,7 +7085,7 @@ final class NativeGeminiLiveClient {
             reportStage("✓ 已記住 App 經驗");
         } else {
             runtimeAppTeachHandledMessage =
-                    "Runtime 無法保存這條 App 經驗；不要改用 Notebook 或其他工具，請簡短告知使用者。";
+                    "Runtime 無法保存這條 App 經驗；不要改用其他工具，請簡短告知使用者。";
             NativeLiveService.notifyAppTeachFeedback(
                     "無法記住 App 經驗",
                     saved.optString("error", "儲存失敗"));
@@ -7101,13 +7098,13 @@ final class NativeGeminiLiveClient {
         if (!userActionScope.consumeAppLearningAuthorization()) {
             return runtimeBlocked(
                     "APP_LEARNING_NOT_AUTHORIZED",
-                    "只有使用者在最新一句明確要求記住／學會目前 App 的操作方式時才能儲存。一般記事請用 Crew Notebook。");
+                    "只有使用者在最新一句明確要求記住／學會目前 App 的操作方式時才能儲存。一般記事請使用手機上的記事本 App。");
         }
         String packageName = currentForegroundPackageName();
         if (packageName.isEmpty()) {
             return runtimeBlocked(
                     "APP_CONTEXT_UNAVAILABLE",
-                    "目前無法確認前景 App；不要猜 package，也不要把內容改存到 Notebook。");
+                    "目前無法確認前景 App；不要猜 package，也不要改存到其他位置。");
         }
         String guidance = args == null ? "" : args.optString("guidance", "").trim();
         String title = args == null ? "" : args.optString("title", "").trim();

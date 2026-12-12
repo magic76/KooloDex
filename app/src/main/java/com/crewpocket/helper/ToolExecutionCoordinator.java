@@ -81,10 +81,6 @@ final class ToolExecutionCoordinator {
             return host.runAppCapability(safeArgs);
         }
         if (runtimeToolExecutor.handles(name)) {
-            if ("create_note".equals(name)
-                    || "update_note".equals(name)) {
-                PerformanceMetrics.recordTextRouteNotebook();
-            }
             return runtimeToolExecutor.execute(name, safeArgs);
         }
         if ("inspect_ui".equals(name)) {

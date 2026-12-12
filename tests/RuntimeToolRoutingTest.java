@@ -10,12 +10,12 @@ public final class RuntimeToolRoutingTest {
         checkHandled("list_active_schedules");
         checkHandled("cancel_schedule");
 
-        checkHandled("create_note");
-        checkHandled("update_note");
-        checkHandled("get_note");
-        checkHandled("search_notes");
-        checkHandled("list_notes");
-        checkHandled("delete_note");
+        checkNotHandled("create_note");
+        checkNotHandled("update_note");
+        checkNotHandled("get_note");
+        checkNotHandled("search_notes");
+        checkNotHandled("list_notes");
+        checkNotHandled("delete_note");
 
         checkNotHandled("remember_app_guidance");
         checkNotHandled("list_app_guidance");

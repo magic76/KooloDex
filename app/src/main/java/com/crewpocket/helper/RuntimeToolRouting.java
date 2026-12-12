@@ -14,12 +14,6 @@ final class RuntimeToolRouting {
                 || "take_screenshot".equals(name)
                 || "schedule_reminder".equals(name)
                 || "list_active_schedules".equals(name)
-                || "cancel_schedule".equals(name)
-                || "create_note".equals(name)
-                || "update_note".equals(name)
-                || "get_note".equals(name)
-                || "search_notes".equals(name)
-                || "list_notes".equals(name)
-                || "delete_note".equals(name);
+                || "cancel_schedule".equals(name);
     }
 }
