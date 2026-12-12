@@ -187,12 +187,10 @@ final class AgentInspectorStore {
         if (task != null) editor.putString(KEY_TASK, task.toString());
         editor.apply();
 
-        // Reflection sees only sanitized task categories plus bounded TAP UI labels.
-        // Raw user/model text, TYPE/SEARCH content, blocked reasons and arbitrary
-        // tool arguments never leave this method.
+        // Task diagnostics remain local. Verified experience learning is owned
+        // by the Live Runtime; no additional AI review request is scheduled.
         if (task != null) {
             AgentPerformanceStore.recordTerminalTask(context, rawStatus, task);
-            TaskReflectionCoordinator.maybeReflect(context, rawStatus, task, activeTask);
         }
     }
 

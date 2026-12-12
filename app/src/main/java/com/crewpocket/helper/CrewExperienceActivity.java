@@ -86,8 +86,8 @@ public class CrewExperienceActivity extends Activity {
         titles.addView(text("Crew Experience", 22, CrewTheme.TEXT_PRIMARY, true));
         titles.addView(text(
                 I18n.get(this,
-                        "從摩擦與修正中學到的可重用 lesson",
-                        "Reusable lessons learned from friction and correction"),
+                        "歷史操作經驗；不再啟動額外 AI 反思。",
+                        "Historical operational lessons; additional AI reflection is retired."),
                 11, CrewTheme.TEXT_SECONDARY, false));
         heading.addView(titles, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -140,9 +140,7 @@ public class CrewExperienceActivity extends Activity {
         content.addView(evidenceTitle);
 
         TextView evidence = text(
-                ExperienceEvidenceStore.buildSummary(this)
-                        + "\n"
-                        + ReflectionHistoryStore.buildSummary(this),
+                ExperienceEvidenceStore.buildSummary(this),
                 9.8f, CrewTheme.TEXT_MUTED, false);
         evidence.setTypeface(Typeface.MONOSPACE);
         evidence.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -170,9 +168,7 @@ public class CrewExperienceActivity extends Activity {
 
         if (diagnosticsExpanded) {
             TextView detail = text(
-                    ExperienceEvidenceStore.buildReport(this)
-                            + "\n\n"
-                            + ReflectionHistoryStore.buildReport(this),
+                    ExperienceEvidenceStore.buildReport(this),
                     9.2f, CrewTheme.TEXT_MUTED, false);
             detail.setTypeface(Typeface.MONOSPACE);
             detail.setLineSpacing(dp(1), 1.04f);
@@ -196,8 +192,8 @@ public class CrewExperienceActivity extends Activity {
             LinearLayout empty = card();
             empty.addView(text(
                     I18n.get(this,
-                            "目前還沒有 learned Experience。只有明顯摩擦或重複出現的中度摩擦才會進入學習。",
-                            "No learned Experience yet. Only strong friction or repeated medium friction enters learning."),
+                            "沒有歷史 Experience。新的已驗證操作經驗由 App Skills 學習。",
+                            "No historical Experience. New verified operational experience is learned by App Skills."),
                     11, CrewTheme.TEXT_SECONDARY, false));
             content.addView(empty, cardParams());
         } else {
