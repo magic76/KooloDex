@@ -66,7 +66,6 @@ final class NativeGeminiLiveClient {
     private final LiveAudioController liveAudioController;
     private final GeminiLiveTurnHandler geminiLiveTurnHandler;
     private final ObservationVerificationController observationVerificationController;
-    private final MemoryRuleController memoryRuleController;
     private final ToolExecutionCoordinator toolExecutionCoordinator;
     private final java.util.HashSet<String> injectedAppPlaybooks = new java.util.HashSet<String>();
     // 0117: one-shot App teaching is Runtime-owned, never inferred from a model tool choice.
@@ -391,23 +390,6 @@ final class NativeGeminiLiveClient {
                             String finalReply) {
                         NativeGeminiLiveClient.this
                                 .finishAgentTask(task, reason, finalReply);
-                    }
-                });
-
-        this.memoryRuleController = new MemoryRuleController(
-                this.appContext,
-                new MemoryRuleController.Host() {
-                    @Override public void reportStage(String text) {
-                        NativeGeminiLiveClient.this.reportStage(text);
-                    }
-
-                    @Override public void sendInternalDirective(String text) {
-                        NativeGeminiLiveClient.this.sendInternalAgentDirective(text);
-                    }
-
-                    @Override public void updateTrustedAction(String action) {
-                        NativeGeminiLiveClient.this.userActionScope
-                                .updateFromTrustedAction(action);
                     }
                 });
 
@@ -1597,9 +1579,6 @@ final class NativeGeminiLiveClient {
                     effectiveUserInput)) {
                 cancelAgentTask(
                         "使用者語音停止任務");
-            } else if (memoryRuleController.processInput(
-                    effectiveUserInput)) {
-                return;
             }
         }
 
@@ -3257,18 +3236,9 @@ final class NativeGeminiLiveClient {
         boolean runtimeSendOwnsExecution =
                 runtimeSendCurrentExecuting
                         || executionGuardNow < runtimeSendGuardUntil;
-        boolean runtimeShortcutOwnsExecution =
-                memoryRuleController.isShortcutExecuting()
-                        || executionGuardNow
-                                < memoryRuleController.shortcutGuardUntil();
-        if ((runtimeSendOwnsExecution || runtimeShortcutOwnsExecution)
-                && isMutationTool(name)) {
-            sendBlockedToolResponse(
-                    id,
-                    requestedName,
-                    runtimeSendOwnsExecution
-                            ? "RUNTIME_SEND_OWNS_EXECUTION：Runtime 正在送出目前輸入框，禁止 Gemini 重複操作。"
-                            : "RUNTIME_SHORTCUT_OWNS_EXECUTION：Runtime 正在執行確定性手機操作，禁止 Gemini 重複操作。");
+        if (runtimeSendOwnsExecution && isMutationTool(name)) {
+            sendBlockedToolResponse(id, requestedName,
+                    "RUNTIME_SEND_OWNS_EXECUTION：Runtime 正在送出目前輸入框，禁止 Gemini 重複操作。");
             return;
         }
 
