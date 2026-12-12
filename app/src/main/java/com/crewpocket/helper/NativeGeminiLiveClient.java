@@ -245,9 +245,6 @@ final class NativeGeminiLiveClient {
                 new AppCapabilityExecutor(
                         this.appContext,
                         this.appCapabilityRegistry);
-        AppCapabilitySync.maybeSync(
-                this.appContext,
-                this.appCapabilityStore);
         this.appAutonomyStore = new AppAutonomyStore(this.appContext);
         this.refinedMemoryStore =
                 new RefinedMemoryStore(this.appContext);

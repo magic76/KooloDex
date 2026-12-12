@@ -93,7 +93,6 @@ public class AppPlaybookActivity extends Activity {
         autonomyStore = new AppAutonomyStore(this);
         appCatalog = new AppCatalog(this);
         appCatalog.prewarm();
-        AppCapabilitySync.maybeSync(this, capabilityStore);
         incomingSharedLink =
                 extractSharedLinkFromIntent(getIntent());
 
@@ -173,8 +172,8 @@ public class AppPlaybookActivity extends Activity {
 
         TextView explanation = new TextView(this);
         explanation.setText(I18n.get(this,
-                "Crew 會優先使用你設定或遠端同步的 Deep Link / Android Intent；沒有能力時才回到 UI Agent。Capability 只描述低風險開啟/導向方式，不會增加付款、送出、帳號、刪除等敏感操作權限。",
-                "Crew prefers configured or synced Deep Link / Android Intent capabilities, then falls back to the UI Agent. Capabilities only describe low-risk navigation/opening and never grant payment, send, account, deletion, or other sensitive authorization."));
+                "Crew 會優先使用你在本機設定的 Deep Link / Android Intent；沒有能力時才回到 UI Agent。Capability 只描述低風險開啟/導向方式，不會增加付款、送出、帳號、刪除等敏感操作權限。",
+                "Crew prefers locally configured Deep Link / Android Intent capabilities, then falls back to the UI Agent. Capabilities only describe low-risk navigation/opening and never grant payment, send, account, deletion, or other sensitive authorization."));
         explanation.setTextSize(11);
         explanation.setTextColor(CrewTheme.TEXT_SECONDARY);
         explanation.setLineSpacing(dp(2), 1.08f);
@@ -234,29 +233,6 @@ public class AppPlaybookActivity extends Activity {
                         dp(46));
         capabilityLp.setMargins(0, 0, 0, dp(7));
         content.addView(addCapability, capabilityLp);
-
-        Button registry = new Button(this);
-        registry.setAllCaps(false);
-        registry.setText(I18n.get(
-                this,
-                "同步 Capability Registry",
-                "Sync Capability Registry"));
-        registry.setTextSize(11.5f);
-        registry.setTextColor(CrewTheme.INDIGO_400);
-        registry.setBackground(CrewTheme.createCard(
-                this, CrewTheme.BG_SURFACE,
-                CrewTheme.BORDER_SUBTLE, 14));
-        registry.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                showRemoteRegistryDialog();
-            }
-        });
-        LinearLayout.LayoutParams registryLp =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(44));
-        registryLp.setMargins(0, 0, 0, dp(7));
-        content.addView(registry, registryLp);
 
         Button addTrusted = new Button(this);
         addTrusted.setAllCaps(false);
@@ -1101,23 +1077,7 @@ public class AppPlaybookActivity extends Activity {
                         AppPlaybookActivity.this,
                         "正在重新尋找…",
                         "Checking again…"));
-                if (!capabilityStore.remoteUrl().isEmpty()) {
-                    AppCapabilitySync.sync(
-                            AppPlaybookActivity.this,
-                            capabilityStore,
-                            new AppCapabilitySync.Callback() {
-                                @Override public void onComplete(
-                                        JSONObject result) {
-                                    refreshKnownCapabilities(
-                                            packageName,
-                                            knownStatus);
-                                }
-                            });
-                } else {
-                    refreshKnownCapabilities(
-                            packageName,
-                            knownStatus);
-                }
+                refreshKnownCapabilities(packageName, knownStatus);
             }
         });
 
@@ -1713,156 +1673,6 @@ public class AppPlaybookActivity extends Activity {
         }
         status.setTextColor(CrewTheme.TEAL_300);
         status.setText(out.toString());
-    }
-
-    private void showRemoteRegistryDialog() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(8), dp(18), dp(4));
-
-        TextView help = bodyText(I18n.get(
-                this,
-                "填入 HTTPS JSON manifest。Crew 最多每 24 小時自動同步一次；本機自訂 capability 永遠優先於遠端同名項目。Registry 只載入宣告資料，不下載或執行程式碼。",
-                "Enter an HTTPS JSON manifest. Crew auto-syncs at most once every 24 hours; local capabilities always override remote entries with the same id. Registry data is declarative only and never downloads executable code."));
-        help.setPadding(0, 0, 0, dp(8));
-        root.addView(help);
-
-        final EditText url = new EditText(this);
-        url.setHint("https://…/crew-app-capabilities.json");
-        url.setText(capabilityStore.remoteUrl());
-        url.setTextSize(11.5f);
-        url.setSingleLine(true);
-        url.setInputType(
-                InputType.TYPE_CLASS_TEXT
-                        | InputType.TYPE_TEXT_VARIATION_URI);
-        url.setTextColor(CrewTheme.TEXT_PRIMARY);
-        url.setHintTextColor(CrewTheme.TEXT_MUTED);
-        url.setBackground(CrewTheme.createCard(
-                this,
-                CrewTheme.BG_SURFACE,
-                CrewTheme.BORDER_SUBTLE,
-                10));
-        url.setPadding(dp(11), dp(9), dp(11), dp(9));
-        root.addView(url);
-
-        String revision = capabilityStore.remoteRevision();
-        if (!revision.isEmpty()) {
-            TextView current = bodyText(
-                    I18n.get(this, "目前 revision: ", "Current revision: ")
-                            + revision);
-            current.setTextColor(CrewTheme.TEXT_MUTED);
-            current.setPadding(0, dp(7), 0, 0);
-            root.addView(current);
-        }
-
-        final AlertDialog dialog =
-                new AlertDialog.Builder(this)
-                        .setTitle(I18n.get(
-                                this,
-                                "Capability Registry",
-                                "Capability Registry"))
-                        .setView(root)
-                        .setPositiveButton(
-                                I18n.get(
-                                        this,
-                                        "儲存並同步",
-                                        "Save & Sync"),
-                                null)
-                        .setNeutralButton(
-                                I18n.get(
-                                        this,
-                                        "清除",
-                                        "Clear"),
-                                null)
-                        .setNegativeButton(
-                                I18n.get(this, "取消", "Cancel"),
-                                null)
-                        .create();
-
-        dialog.setOnShowListener(
-                new DialogInterface.OnShowListener() {
-                    @Override public void onShow(
-                            DialogInterface unused) {
-                        dialog.getButton(
-                                AlertDialog.BUTTON_POSITIVE)
-                                .setOnClickListener(
-                                        new View.OnClickListener() {
-                                            @Override public void onClick(
-                                                    View v) {
-                                                String value =
-                                                        url.getText()
-                                                                .toString()
-                                                                .trim();
-                                                capabilityStore
-                                                        .setRemoteUrl(
-                                                                value);
-                                                if (value.isEmpty()) {
-                                                    dialog.dismiss();
-                                                    render();
-                                                    return;
-                                                }
-
-                                                Toast.makeText(
-                                                        AppPlaybookActivity.this,
-                                                        I18n.get(
-                                                                AppPlaybookActivity.this,
-                                                                "正在同步 Registry",
-                                                                "Syncing Registry"),
-                                                        Toast.LENGTH_SHORT)
-                                                        .show();
-                                                AppCapabilitySync.sync(
-                                                        AppPlaybookActivity.this,
-                                                        capabilityStore,
-                                                        new AppCapabilitySync.Callback() {
-                                                            @Override
-                                                            public void onComplete(
-                                                                    JSONObject result) {
-                                                                boolean ok =
-                                                                        result.optBoolean(
-                                                                                "success",
-                                                                                false);
-                                                                Toast.makeText(
-                                                                        AppPlaybookActivity.this,
-                                                                        ok
-                                                                                ? I18n.get(
-                                                                                        AppPlaybookActivity.this,
-                                                                                        "同步完成："
-                                                                                                + result.optInt("apps", 0)
-                                                                                                + " Apps · "
-                                                                                                + result.optInt("capabilities", 0)
-                                                                                                + " abilities",
-                                                                                        "Synced "
-                                                                                                + result.optInt("apps", 0)
-                                                                                                + " apps · "
-                                                                                                + result.optInt("capabilities", 0)
-                                                                                                + " capabilities")
-                                                                                : result.optString(
-                                                                                        "error",
-                                                                                        "SYNC_FAILED"),
-                                                                        Toast.LENGTH_LONG)
-                                                                        .show();
-                                                                render();
-                                                            }
-                                                        });
-                                                dialog.dismiss();
-                                            }
-                                        });
-
-                        dialog.getButton(
-                                AlertDialog.BUTTON_NEUTRAL)
-                                .setOnClickListener(
-                                        new View.OnClickListener() {
-                                            @Override public void onClick(
-                                                    View v) {
-                                                capabilityStore
-                                                        .setRemoteUrl("");
-                                                dialog.dismiss();
-                                                render();
-                                            }
-                                        });
-                    }
-                });
-        dialog.show();
     }
 
     private void showCapabilityEditor(

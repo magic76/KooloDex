@@ -165,10 +165,6 @@ final class AppCapabilityStore {
                     out,
                     seen,
                     profile(root, "localApps", pkg));
-            appendCapabilities(
-                    out,
-                    seen,
-                    profile(root, "remoteApps", pkg));
             return copyArray(out);
         }
     }
@@ -190,7 +186,6 @@ final class AppCapabilityStore {
             HashSet<String> unique = new HashSet<String>();
             JSONObject root = loadRootLocked();
             collectPackages(root.optJSONObject("localApps"), unique);
-            collectPackages(root.optJSONObject("remoteApps"), unique);
             return new ArrayList<String>(unique);
         }
     }
@@ -214,13 +209,9 @@ final class AppCapabilityStore {
             String pkg = cleanPackage(packageName);
             JSONObject root = loadRootLocked();
             JSONObject local = profile(root, "localApps", pkg);
-            JSONObject remote = profile(root, "remoteApps", pkg);
             String label = local == null
                     ? ""
                     : cleanLabel(local.optString("label", ""));
-            if (label.isEmpty() && remote != null) {
-                label = cleanLabel(remote.optString("label", ""));
-            }
             if (label.isEmpty()) {
                 label = AppRuntimeRegistry.displayName(context, pkg);
             }
