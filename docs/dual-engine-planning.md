@@ -1,3 +1,5 @@
+> **Retired.** Gemini Live Fast is the sole foreground model. The optional background planner is removed. This document is historical only.
+
 # Crew Helper — Dual Engine: Standard + 3.8 Extended Thinking (experimental)
 
 ## Architecture

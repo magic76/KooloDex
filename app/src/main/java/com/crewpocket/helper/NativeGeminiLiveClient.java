@@ -5397,9 +5397,6 @@ final class NativeGeminiLiveClient {
                                         context.optString("currentApp", ""));
                         task = started.task;
                         if (task != null && started.created) {
-                            task.recipeEligible = false;
-                            task.recipeIneligibleReason =
-                                    "BACKGROUND_CONVERSATION_WAKE";
                             reportStage(
                                     "對話模式：建立背景喚醒任務");
                         }
