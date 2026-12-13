@@ -50,7 +50,7 @@ bash scripts/run_agent_runtime_tests.sh
 gradle assembleRelease bundleRelease
 ```
 
-APK/AAB output is under `app/build/outputs/`. Release artifacts require appropriate signing before installation or store distribution. A Gradle wrapper is not currently included. The legacy Termux `build.sh` path has additional native dependencies and is not the verified CI path. See [Actions](https://github.com/magic76/crew-helper/actions) for build results.
+APK/AAB output is under `app/build/outputs/`. Release artifacts require appropriate signing before installation or store distribution. A Gradle wrapper is not currently included. The legacy Termux `build.sh` path has additional native dependencies and is not the verified CI path. If using that legacy path, first run `git submodule update --init third_party/oboe` to fetch the pinned native audio source. See [Actions](https://github.com/magic76/crew-helper/actions) for build results.
 
 ## Privacy and limitations
 

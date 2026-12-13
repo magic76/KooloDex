@@ -15,6 +15,10 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 
 cd "$SCRIPT_DIR"
+if [ ! -d third_party/oboe/src ] || [ ! -d third_party/oboe/include ]; then
+    echo "Missing pinned Oboe source. Run: git submodule update --init third_party/oboe" >&2
+    exit 1
+fi
 rm -rf bin
 mkdir -p bin/classes bin/gen
 
@@ -31,7 +35,7 @@ echo "4. Packaging APK..."
 # Preserve PNG alpha for launcher artwork. The lightweight aapt otherwise
 # crunches transparent icon corners into an opaque black matte.
 aapt package -f -0 png -M app/src/main/AndroidManifest.xml -S app/src/main/res -I "$FRAMEWORK_RES" -F bin/unsigned.apk
-# Keep local, data-driven features (such as Live Deck manifests) in the APK.
+# Keep local assets, including wake-word models, in the APK.
 # aapt package does not include src/main/assets automatically in this lightweight build.
 if [ -d app/src/main/assets ]; then
   mkdir -p bin/assets
