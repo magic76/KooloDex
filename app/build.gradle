@@ -50,8 +50,6 @@ java {
 }
 
 dependencies {
-    implementation 'com.github.magic76:crew-agent-harness:v0.1.3'
-
     // Gemini Live transport. Keep the networking stack Gradle-managed so
     // OkHttp, Okio, and Kotlin runtime stay version-aligned instead of shipping
     // stale vendored JARs from app/libs.
