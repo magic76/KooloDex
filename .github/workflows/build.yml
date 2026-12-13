@@ -42,7 +42,7 @@ jobs:
       - name: Install Android 37 SDK
         run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
-      - name: Resolve Shared Agent Harness
+      - name: Resolve release dependencies
         run: gradle :app:dependencies --configuration releaseCompileClasspath
 
       - name: Verify Privileged Virtual Display Removed
