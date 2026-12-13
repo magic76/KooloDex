@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
 
 /** User-facing management page for per-app Crew operational playbooks. */
 public class AppPlaybookActivity extends Activity {
@@ -36,6 +37,8 @@ public class AppPlaybookActivity extends Activity {
     private AppAutonomyStore autonomyStore;
     private AppCatalog appCatalog;
     private LinearLayout content;
+    private final HashMap<String, Integer> actionCounts = new HashMap<>();
+    private final HashMap<String, Integer> procedureCounts = new HashMap<>();
     private String incomingSharedLink = "";
     private boolean incomingShareHandled = false;
 
@@ -154,15 +157,15 @@ public class AppPlaybookActivity extends Activity {
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
-        title.setText(I18n.get(this, "App 經驗", "App Playbooks"));
+        title.setText(I18n.get(this, "App 技能", "App Skills"));
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(CrewTheme.TEXT_PRIMARY);
         text.addView(title);
         TextView subtitle = new TextView(this);
         subtitle.setText(I18n.get(this,
-                "Crew 對不同 App 的操作經驗與快速能力",
-                "Crew's app-local guidance and fast capabilities"));
+                "依 App 查看 Crew 學會的操作與能力",
+                "What Crew knows about each app"));
         subtitle.setTextSize(11);
         subtitle.setTextColor(CrewTheme.TEXT_SECONDARY);
         text.addView(subtitle);
@@ -261,8 +264,19 @@ public class AppPlaybookActivity extends Activity {
         section.setPadding(dp(4), 0, 0, dp(8));
         content.addView(section);
 
+        actionCounts.clear();
+        procedureCounts.clear();
+        countByPackage(new LearnedUiMappingStore(this).dumpForDebug(""), actionCounts);
+        countByPackage(new RefinedMemoryStore(this).dumpForDebug(), procedureCounts);
+
         ArrayList<String> packages = store.profilePackages();
         HashSet<String> packageSet = new HashSet<String>(packages);
+        for (String pkg : actionCounts.keySet()) {
+            if (packageSet.add(pkg)) packages.add(pkg);
+        }
+        for (String pkg : procedureCounts.keySet()) {
+            if (packageSet.add(pkg)) packages.add(pkg);
+        }
         for (String pkg : autonomyStore.trustedPackages()) {
             if (packageSet.add(pkg)) packages.add(pkg);
         }
@@ -287,10 +301,39 @@ public class AppPlaybookActivity extends Activity {
             empty.setTextColor(CrewTheme.TEXT_SECONDARY);
             empty.setPadding(dp(8), dp(12), dp(8), dp(12));
             content.addView(empty);
-            return;
         }
 
         for (String pkg : packages) content.addView(makeAppCard(pkg));
+
+        TextView advanced = sectionLabel(I18n.get(this, "進階", "ADVANCED"));
+        advanced.setPadding(dp(4), dp(16), 0, dp(6));
+        content.addView(advanced);
+        Button manageMemory = new Button(this);
+        manageMemory.setAllCaps(false);
+        manageMemory.setText(I18n.get(this, "管理詳細記憶與歷史紀錄", "Manage detailed memory & history"));
+        manageMemory.setOnClickListener(v -> startActivity(
+                new Intent(this, CrewLearnedActivity.class)));
+        content.addView(manageMemory, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+    }
+
+    private static void countByPackage(JSONArray entries, HashMap<String, Integer> counts) {
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject item = entries.optJSONObject(i);
+            if (item == null) continue;
+            String pkg = item.optString("packageName", "").trim();
+            if (pkg.isEmpty()) continue;
+            Integer count = counts.get(pkg);
+            counts.put(pkg, count == null ? 1 : count + 1);
+        }
+    }
+
+    private String memorySummary(String pkg) {
+        Integer actions = actionCounts.get(pkg);
+        Integer procedures = procedureCounts.get(pkg);
+        return I18n.get(this,
+                "控制 " + (actions == null ? 0 : actions) + " · 操作記憶 " + (procedures == null ? 0 : procedures),
+                "Controls " + (actions == null ? 0 : actions) + " · Memories " + (procedures == null ? 0 : procedures));
     }
 
     private View makeAppCard(final String packageName) {
@@ -352,6 +395,9 @@ public class AppPlaybookActivity extends Activity {
         detail.setTextSize(10.5f);
         detail.setTextColor(adapter != null ? CrewTheme.TEAL_300 : CrewTheme.TEXT_SECONDARY);
         info.addView(detail);
+        TextView learned = bodyText(memorySummary(packageName));
+        learned.setTextSize(10.5f);
+        info.addView(learned);
 
         TextView pkg = new TextView(this);
         pkg.setText(packageName);
@@ -401,6 +447,12 @@ public class AppPlaybookActivity extends Activity {
         pkg.setTextColor(CrewTheme.TEXT_MUTED);
         pkg.setPadding(0, 0, 0, dp(10));
         root.addView(pkg);
+        TextView learned = bodyText(memorySummary(packageName));
+        root.addView(learned);
+        TextView memoryHint = bodyText(I18n.get(this,
+                "包含已停用或待確認的記憶；可在 App 技能的進階區管理所有 App 的詳細記憶。",
+                "Counts include disabled or pending entries. Manage detailed memory for all apps in App Skills > Advanced."));
+        root.addView(memoryHint);
 
         final LinearLayout autonomyRow = new LinearLayout(this);
         autonomyRow.setOrientation(LinearLayout.HORIZONTAL);
