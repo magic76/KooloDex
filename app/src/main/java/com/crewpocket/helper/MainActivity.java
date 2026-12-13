@@ -845,24 +845,14 @@ public class MainActivity extends Activity
                 pageContent,
                 I18n.get(this, "學習與記憶", "LEARNING & MEMORY"));
 
-        AppPlaybookStore appPlaybooks = new AppPlaybookStore(this);
-        int learnedActions =
-                new LearnedUiMappingStore(this).dumpForDebug("").length();
-        int learnedExperience =
-                new ReflectionLessonStore(this).count();
-        String learnedSummary = learnedActions + " "
-                + I18n.get(this, "動作", "actions")
-                + " · " + learnedExperience + " Experience"
-                + " · " + appPlaybooks.learnedRuleCount() + " "
-                + I18n.get(this, "規則", "rules");
         pageContent.addView(makeSettingsOverviewRow(
                 CrewIcons.BRAIN,
-                I18n.get(this, "Crew 已學會", "Crew Learned"),
-                learnedSummary,
+                I18n.get(this, "App 技能", "App Skills"),
+                I18n.get(this, "操作經驗與快速能力", "Learned actions & fast capabilities"),
                 CrewTheme.TEAL_300,
                 v -> startActivity(new Intent(
                         MainActivity.this,
-                        CrewLearnedActivity.class))));
+                        AppPlaybookActivity.class))));
 
         addSectionTitle(
                 pageContent,

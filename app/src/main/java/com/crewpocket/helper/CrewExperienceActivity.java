@@ -65,7 +65,7 @@ public class CrewExperienceActivity extends Activity {
     private void render() {
         content.removeAllViews();
 
-        TextView back = text("‹ " + I18n.get(this, "返回 Crew 已學會", "Back to Crew Learned"),
+        TextView back = text("‹ " + I18n.get(this, "返回", "Back"),
                 13, CrewTheme.INDIGO_400, true);
         back.setPadding(0, 0, 0, dp(12));
         back.setOnClickListener(v -> finish());
