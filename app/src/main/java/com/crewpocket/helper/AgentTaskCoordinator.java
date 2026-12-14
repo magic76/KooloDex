@@ -195,9 +195,26 @@ final class AgentTaskCoordinator {
             task.status = "Agent 任務結束：" + task.endReason;
             history.add(task);
             if (history.size() > 20) history.remove(0);
-            lastFinishedIntentGeneration = task.intentGeneration;
+            boolean observationOnly =
+                    task.mutationActions <= 0
+                            && AgentTaskLifecyclePolicy.isObservationTool(task.lastToolName);
+            if (!observationOnly) {
+                lastFinishedIntentGeneration = task.intentGeneration;
+            }
             if (active == task) active = null;
             return true;
+        }
+    }
+
+    boolean wasLastFinishedObservationOnly(long generation) {
+        synchronized (monitor) {
+            if (generation < 0L || history.isEmpty()) return false;
+            AgentTaskRecord last = history.get(history.size() - 1);
+            return last != null
+                    && last.intentGeneration == generation
+                    && !last.cancelled
+                    && last.mutationActions <= 0
+                    && AgentTaskLifecyclePolicy.isObservationTool(last.lastToolName);
         }
     }
 

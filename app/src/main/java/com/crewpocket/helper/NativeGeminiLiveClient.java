@@ -4576,6 +4576,11 @@ final class NativeGeminiLiveClient {
         AgentTaskRecord active =
                 agentTaskCoordinator.active();
         if (active == null
+                && agentTaskCoordinator.wasLastFinishedObservationOnly(
+                        userIntentGeneration)) {
+            return;
+        }
+        if (active == null
                 || active.finished
                 || active.cancelled
                 || active.suspended) {
