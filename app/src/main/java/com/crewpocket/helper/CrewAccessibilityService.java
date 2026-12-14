@@ -65,6 +65,16 @@ public class CrewAccessibilityService extends AccessibilityService {
     public static CrewAccessibilityService getInstance() {
         return instance;
     }
+
+    public static boolean disableService() {
+        CrewAccessibilityService service = instance;
+        if (service == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            service.disableSelf();
+            return true;
+        }
+        return false;
+    }
     public LearnedUiMappingStore getLearnedUiMappingStore() {
         if (learnedUiMappingStore == null) learnedUiMappingStore = new LearnedUiMappingStore(this);
         return learnedUiMappingStore;

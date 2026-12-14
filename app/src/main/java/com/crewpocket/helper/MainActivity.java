@@ -330,15 +330,37 @@ public class MainActivity extends Activity
 
         addSectionTitle(root, I18n.get(this, "裝置能力", "DEVICE CAPABILITIES"));
 
-        addCapabilityRow(
-                root,
-                "Gemini",
-                hasGeminiKey(),
-                hasGeminiKey()
-                        ? I18n.get(this, "已連線", "Ready")
-                        : I18n.get(this, "需要 API Key", "API key required"),
-                true,
-                v -> openGeminiKeySettingsFromHome());
+        if (!hasGeminiKey()) {
+            addCapabilityRow(
+                    root,
+                    "Gemini",
+                    false,
+                    I18n.get(this, "需要 API Key", "API key required"),
+                    true,
+                    v -> openGeminiKeySettingsFromHome());
+        }
+
+        if (!hasMicrophonePermission()) {
+            addCapabilityRow(
+                    root,
+                    I18n.get(this, "麥克風", "Microphone"),
+                    false,
+                    I18n.get(this, "需要權限", "Permission required"),
+                    true,
+                    v -> requestPermissions(
+                            new String[]{android.Manifest.permission.RECORD_AUDIO},
+                            991));
+        }
+
+        if (wakeOn && !isWakeCapabilityReady()) {
+            addCapabilityRow(
+                    root,
+                    I18n.get(this, "背景喚醒", "Background wake"),
+                    false,
+                    wakeCapabilityDetail(),
+                    true,
+                    v -> fixWakeCapability());
+        }
 
         boolean accessibility = CrewAccessibilityService.isServiceRunning();
         addCapabilityRow(
@@ -346,60 +368,25 @@ public class MainActivity extends Activity
                 I18n.get(this, "螢幕操作", "Screen actions"),
                 accessibility,
                 accessibility
-                        ? I18n.get(this, "已授權", "Ready")
+                        ? I18n.get(this, "已授權（點擊可關閉）", "Ready (tap to turn off)")
                         : I18n.get(
                                 this,
                                 "未啟用（選用）",
                                 "Not enabled (optional)"),
                 false,
-                v -> showAccessibilityDisclosureDialog());
+                v -> showAccessibilityDisclosureDialog(),
+                I18n.get(this, "關閉 ›", "Turn off ›"),
+                v -> showDisableAccessibilityDialog());
 
         addCapabilityRow(
                 root,
-                I18n.get(this, "麥克風", "Microphone"),
-                hasMicrophonePermission(),
-                hasMicrophonePermission()
-                        ? I18n.get(this, "已授權", "Ready")
-                        : I18n.get(this, "需要權限", "Permission required"),
+                I18n.get(this, "其他權限", "Other permissions"),
                 true,
-                v -> requestPermissions(
-                        new String[]{android.Manifest.permission.RECORD_AUDIO},
-                        991));
-
-        addCapabilityRow(
-                root,
-                I18n.get(this, "位置（約略）", "Approximate location"),
-                hasApproximateLocationPermission(),
-                hasApproximateLocationPermission()
-                        ? I18n.get(this, "提供給 Live 基本位置上下文", "Available to Live session context")
-                        : I18n.get(this, "未啟用（選用）", "Not enabled (optional)"),
+                phoneCapabilitiesSummary(),
                 false,
-                v -> requestPermissions(
-                        new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
-                        993));
-
-        addCapabilityRow(
-                root,
-                I18n.get(this, "懸浮視窗", "Overlay"),
-                hasOverlayPermission(),
-                hasOverlayPermission()
-                        ? I18n.get(this, "已授權", "Ready")
-                        : I18n.get(
-                                this,
-                                "未啟用（選用）",
-                                "Not enabled (optional)"),
-                false,
-                v -> openOverlaySettings());
-
-        if (wakeOn) {
-            addCapabilityRow(
-                    root,
-                    I18n.get(this, "背景喚醒", "Background wake"),
-                    isWakeCapabilityReady(),
-                    wakeCapabilityDetail(),
-                    true,
-                    v -> fixWakeCapability());
-        }
+                v -> showPhoneCapabilitiesSettings(),
+                I18n.get(this, "管理 ›", "Manage ›"),
+                v -> showPhoneCapabilitiesSettings());
 
         homeRuntimeSignature = buildHomeRuntimeSignature();
 
@@ -471,6 +458,26 @@ public class MainActivity extends Activity
             String detail,
             boolean attentionWhenMissing,
             View.OnClickListener fix) {
+        addCapabilityRow(
+                root,
+                title,
+                ready,
+                detail,
+                attentionWhenMissing,
+                fix,
+                null,
+                null);
+    }
+
+    private void addCapabilityRow(
+            LinearLayout root,
+            String title,
+            boolean ready,
+            String detail,
+            boolean attentionWhenMissing,
+            View.OnClickListener fix,
+            String readyActionLabel,
+            View.OnClickListener readyAction) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -520,6 +527,15 @@ public class MainActivity extends Activity
                             : CrewTheme.TEAL_300);
             row.addView(action);
             row.setOnClickListener(fix);
+        } else if (readyAction != null) {
+            if (readyActionLabel != null && !readyActionLabel.isEmpty()) {
+                TextView action = new TextView(this);
+                action.setText(readyActionLabel);
+                action.setTextSize(10.5f);
+                action.setTextColor(CrewTheme.TEXT_SECONDARY);
+                row.addView(action);
+            }
+            row.setOnClickListener(readyAction);
         }
 
         root.addView(row);
@@ -769,16 +785,13 @@ public class MainActivity extends Activity
         addPageHeading(
                 CrewIcons.SETTINGS,
                 I18n.get(this, "設定", "Settings"),
-                I18n.get(
-                        this,
-                        "只保留常用入口；細項集中在各分類裡。",
-                        "Common settings first; detailed controls are grouped by category."));
+                null);
 
         addSettingsAttentionCardIfNeeded();
 
         addSectionTitle(
                 pageContent,
-                I18n.get(this, "Crew", "CREW"));
+                I18n.get(this, "助理", "ASSISTANT"));
 
         String personalityShort = personalityLabel(
                 AppConfig.getPersonalityExpression(this),
@@ -793,25 +806,21 @@ public class MainActivity extends Activity
                 v -> showVoiceAndPersonalitySettings()));
 
         String conversationSummary =
-                interruptionSummary(AppConfig.getInterruptionSensitivity(this))
+                I18n.get(this, "插話", "Barge-in ")
+                        + interruptionLevelLabel(AppConfig.getInterruptionSensitivity(this))
                         + " · " + audioOutputSummary()
                         + " · " + (AppConfig.isMessageSendNoConfirmationEnabled(this)
-                                ? I18n.get(this, "送訊息免確認 ON", "Message no-confirm ON")
-                                : I18n.get(this, "送訊息免確認 OFF", "Message no-confirm OFF"));
+                                ? I18n.get(this, "訊息免確認", "No-confirm send")
+                                : I18n.get(this, "訊息需確認", "Confirm send"));
+        if (FloatingBubbleManager.isKeepAwakeActive()) {
+            conversationSummary += " · " + I18n.get(this, "螢幕常亮", "Keep awake");
+        }
         pageContent.addView(makeSettingsOverviewRow(
                 CrewIcons.AUDIO,
                 I18n.get(this, "對話體驗", "Conversation Experience"),
                 conversationSummary,
                 CrewTheme.CYAN_400,
                 v -> showConversationExperienceSettings()));
-
-        pageContent.addView(makeSettingsOverviewRow(
-                CrewIcons.BRAIN,
-                I18n.get(this, "Gemini Live 模型", "Gemini Live Model"),
-                LiveModelSelection.resolve(
-                        AppConfig.getLiveModelId(this)).label,
-                CrewTheme.INDIGO_400,
-                v -> showLiveModelDialog()));
 
         boolean alwaysOn = AppConfig.isAlwaysOnEnabled(this);
         boolean notificationReady =
@@ -828,22 +837,7 @@ public class MainActivity extends Activity
                 I18n.get(this, "喚醒與待命", "Wake & Standby"),
                 wakeSummary,
                 alwaysOn ? CrewTheme.EMERALD_400 : CrewTheme.TEAL_300,
-                v -> showWakeStandbySettings()));
-
-        addSectionTitle(
-                pageContent,
-                I18n.get(this, "手機", "PHONE"));
-
-        pageContent.addView(makeSettingsOverviewRow(
-                CrewIcons.PHONE_ACTIONS,
-                I18n.get(this, "手機能力", "Phone Capabilities"),
-                phoneCapabilitiesSummary(),
-                CrewTheme.INDIGO_400,
-                v -> showPhoneCapabilitiesSettings()));
-
-        addSectionTitle(
-                pageContent,
-                I18n.get(this, "學習與記憶", "LEARNING & MEMORY"));
+                v -> showAlwaysOnDialog()));
 
         pageContent.addView(makeSettingsOverviewRow(
                 CrewIcons.BRAIN,
@@ -856,7 +850,18 @@ public class MainActivity extends Activity
 
         addSectionTitle(
                 pageContent,
-                I18n.get(this, "App", "APP"));
+                I18n.get(this, "裝置與權限", "DEVICE & PERMISSIONS"));
+
+        pageContent.addView(makeSettingsOverviewRow(
+                CrewIcons.PHONE_ACTIONS,
+                I18n.get(this, "手機能力", "Phone Capabilities"),
+                phoneCapabilitiesSummary(),
+                CrewTheme.INDIGO_400,
+                v -> showPhoneCapabilitiesSettings()));
+
+        addSectionTitle(
+                pageContent,
+                I18n.get(this, "一般與進階", "GENERAL & ADVANCED"));
 
         pageContent.addView(makeSettingsOverviewRow(
                 CrewIcons.KEY,
@@ -875,10 +880,6 @@ public class MainActivity extends Activity
                 languageSummary(),
                 CrewTheme.INDIGO_400,
                 v -> showLanguageDialog()));
-
-        addSectionTitle(
-                pageContent,
-                I18n.get(this, "更多", "MORE"));
 
         pageContent.addView(makeSettingsOverviewRow(
                 CrewIcons.DIAGNOSTICS,
@@ -1029,14 +1030,17 @@ public class MainActivity extends Activity
         titleView.setTextSize(23);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setTextColor(CrewTheme.TEXT_PRIMARY);
-        titleView.setPadding(0, dp(5), 0, 0);
+        boolean hasDesc = description != null && !description.trim().isEmpty();
+        titleView.setPadding(0, dp(5), 0, hasDesc ? 0 : dp(14));
         pageContent.addView(titleView);
-        TextView descView = new TextView(this);
-        descView.setText(description);
-        descView.setTextSize(12);
-        descView.setTextColor(CrewTheme.TEXT_SECONDARY);
-        descView.setPadding(0, dp(4), 0, dp(18));
-        pageContent.addView(descView);
+        if (hasDesc) {
+            TextView descView = new TextView(this);
+            descView.setText(description);
+            descView.setTextSize(12);
+            descView.setTextColor(CrewTheme.TEXT_SECONDARY);
+            descView.setPadding(0, dp(4), 0, dp(18));
+            pageContent.addView(descView);
+        }
     }
 
     private void addSectionTitle(LinearLayout root, String title) {
@@ -1076,7 +1080,7 @@ public class MainActivity extends Activity
             return false;
         }
         manager.showBubble(onShown);
-        Toast.makeText(this, I18n.get(this, "浮動泡泡已啟用！短按開啟控制台，長按開始／結束 Live 通話", "Floating Bubble enabled! Tap for controls; long-press to start or end a Live call"), Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, I18n.get(this, "懸浮球已啟用！短按開啟控制台，長按開始／結束 Live 通話", "Floating Bubble enabled! Tap for controls; long-press to start or end a Live call"), Toast.LENGTH_SHORT).show();
         return true;
     }
 
@@ -1103,8 +1107,9 @@ public class MainActivity extends Activity
             NativeLiveService.refreshAlwaysOnNotification();
             if (activeTab == 1) renderSettingsPage();
         }
-        if (requestCode == 993 && activeTab == 0) {
-            renderHomePage();
+        if (requestCode == 993 || requestCode == 991 || requestCode == 101) {
+            if (activeTab == 0) renderHomePage();
+            else renderSettingsPage();
         }
     }
 
@@ -1119,9 +1124,13 @@ public class MainActivity extends Activity
     private void showDiagnosticsDialog() {
         String state = CrewAccessibilityService.isServiceRunning()
             ? I18n.get(this, "已啟用", "Running") : I18n.get(this, "未啟用", "Stopped");
+        String version = appVersionSummary();
+        String modelLabel = LiveModelSelection.resolve(AppConfig.getLiveModelId(this)).label;
         new android.app.AlertDialog.Builder(this)
             .setTitle(I18n.get(this, "診斷資訊", "Diagnostics"))
-            .setMessage("Crew Helper v2.0\n\n" + I18n.get(this, "無障礙服務：", "Accessibility: ") + state
+            .setMessage("Crew Helper" + (version.isEmpty() ? "" : " " + version)
+                + "\nLive Model: " + modelLabel
+                + "\n\n" + I18n.get(this, "無障礙服務：", "Accessibility: ") + state
                 + "\nLive Service: " + (NativeLiveService.isActive() ? "Active" : "Idle")
                 + "\nAlways-On: " + (AppConfig.isAlwaysOnEnabled(this) ? NativeLiveService.getRuntimeState() : "Disabled")
                 + "\nWake Phrase: " + AppConfig.getWakePhrase(this)
@@ -1191,6 +1200,59 @@ public class MainActivity extends Activity
                 startActivity(intent);
             }
         });
+        builder.setNegativeButton(I18n.get(this, "取消", "Cancel"), null);
+        builder.show();
+    }
+
+    private void showDisableAccessibilityDialog() {
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(20), dp(18), dp(20), dp(12));
+        layout.setBackgroundColor(CrewTheme.BG_PRIMARY);
+
+        TextView titleView = new TextView(this);
+        titleView.setText(I18n.get(this, "關閉螢幕操作", "Turn Off Screen Actions"));
+        titleView.setTextSize(15);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(CrewTheme.TEXT_PRIMARY);
+        titleView.setPadding(0, 0, 0, dp(10));
+        layout.addView(titleView);
+
+        TextView bodyView = new TextView(this);
+        bodyView.setText(I18n.get(
+                this,
+                "確定要關閉 Crew Helper 的無障礙「螢幕操作」服務嗎？\n\n關閉後將暫停螢幕感知與輔助點擊，之後隨時可再從首頁重新開啟。",
+                "Turn off Crew Helper's Accessibility screen actions service?\n\nScreen awareness and assisted tapping will stop until you enable it again from Home."));
+        bodyView.setTextSize(12);
+        bodyView.setTextColor(CrewTheme.TEXT_SECONDARY);
+        bodyView.setLineSpacing(dp(2), 1.15f);
+        layout.addView(bodyView);
+
+        builder.setView(layout);
+        builder.setPositiveButton(I18n.get(this, "立即關閉", "Turn Off"), (dialog, which) -> {
+            boolean disabled = CrewAccessibilityService.disableService();
+            if (disabled) {
+                Toast.makeText(
+                        MainActivity.this,
+                        I18n.get(MainActivity.this, "已關閉螢幕操作", "Screen actions turned off"),
+                        Toast.LENGTH_SHORT).show();
+                Runnable refresh = () -> {
+                    if (isFinishing()) return;
+                    if (activeTab == 0) renderHomePage();
+                    else renderSettingsPage();
+                    refreshServiceStatus();
+                };
+                if (pageContent != null) {
+                    pageContent.postDelayed(refresh, 250L);
+                    pageContent.postDelayed(refresh, 700L);
+                }
+            } else {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }
+        });
+        builder.setNeutralButton(I18n.get(this, "系統設定", "System Settings"), (dialog, which) ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         builder.setNegativeButton(I18n.get(this, "取消", "Cancel"), null);
         builder.show();
     }
@@ -1295,6 +1357,21 @@ public class MainActivity extends Activity
         sensitivityRow.addView(sensitivityValue, new LinearLayout.LayoutParams(dp(36), dp(40)));
         layout.addView(sensitivityRow);
 
+        boolean notificationReady =
+                notificationPermissionGranted() && notificationsEnabled();
+        Button notificationBtn = new Button(this);
+        notificationBtn.setText(I18n.get(
+                this,
+                notificationReady ? "通知設定（已允許）" : "通知設定（需要處理）",
+                notificationReady ? "Notification settings (Allowed)" : "Notification settings (Needs attention)"));
+        notificationBtn.setAllCaps(false);
+        notificationBtn.setTextSize(11);
+        notificationBtn.setOnClickListener(v -> openNotificationSettings());
+        LinearLayout.LayoutParams notifLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        notifLp.setMargins(0, dp(6), 0, 0);
+        layout.addView(notificationBtn, notifLp);
+
         android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this)
             .setTitle(I18n.get(this, "全天語音喚醒", "Always-On Wake Word"))
             .setView(layout)
@@ -1355,17 +1432,6 @@ public class MainActivity extends Activity
                 });
         }
         builder.show();
-    }
-
-    private void showLiveModelDialog() {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(I18n.get(this, "Gemini Live 模型",
-                        "Gemini Live Model"))
-                .setMessage(I18n.get(this,
-                        "目前僅使用 Gemini 4 Live 快速模式。舊的模型偏好已自動轉換；設定會在下一次建立 Live 通話時生效。",
-                        "Gemini 4 Live Fast is the only supported mode. Older model preferences are migrated automatically. This applies to the next Live session."))
-                .setPositiveButton(I18n.get(this, "確定", "OK"), null)
-                .show();
     }
 
     private void showSettingsDialog() {
@@ -1716,11 +1782,12 @@ public class MainActivity extends Activity
 
     private String phoneCapabilitiesSummary() {
         int ready = 0;
-        int total = 4;
+        int total = 5;
 
         if (CrewAccessibilityService.isServiceRunning()) ready++;
         if (hasOverlayPermission()) ready++;
         if (hasMicrophonePermission()) ready++;
+        if (hasApproximateLocationPermission()) ready++;
 
         boolean cameraReady =
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.M
@@ -1728,15 +1795,8 @@ public class MainActivity extends Activity
                                 == PackageManager.PERMISSION_GRANTED;
         if (cameraReady) ready++;
 
-        String summary = ready + "/" + total + " "
+        return ready + "/" + total + " "
                 + I18n.get(this, "已就緒", "ready");
-        if (FloatingBubbleManager.isKeepAwakeActive()) {
-            summary += " · " + I18n.get(
-                    this,
-                    "螢幕常亮 ON",
-                    "Keep awake ON");
-        }
-        return summary;
     }
 
     private String languageSummary() {
@@ -1770,17 +1830,20 @@ public class MainActivity extends Activity
     private void showConversationExperienceSettings() {
         boolean messageNoConfirm =
                 AppConfig.isMessageSendNoConfirmationEnabled(this);
+        boolean keepAwake = FloatingBubbleManager.isKeepAwakeActive();
         showSettingsGroupDialog(
                 I18n.get(this, "對話體驗", "Conversation Experience"),
                 new int[]{
                         CrewIcons.INTERRUPT,
                         CrewIcons.AUDIO,
-                        CrewIcons.PHONE_ACTIONS
+                        CrewIcons.PHONE_ACTIONS,
+                        CrewIcons.SUN
                 },
                 new String[]{
                         I18n.get(this, "插話靈敏度", "Interruption Sensitivity"),
                         I18n.get(this, "音訊輸出", "Audio Output"),
-                        I18n.get(this, "訊息送出免確認", "Message Send No Confirmation")
+                        I18n.get(this, "訊息送出免確認", "Message Send No Confirmation"),
+                        I18n.get(this, "螢幕常亮", "Keep Screen Awake")
                 },
                 new String[]{
                         interruptionSummary(
@@ -1792,14 +1855,18 @@ public class MainActivity extends Activity
                                         "ON · Commit explicit sends directly")
                                 : I18n.get(this,
                                         "OFF · 保留語音確認門檻",
-                                        "OFF · Keep voice confirmation gate")
+                                        "OFF · Keep voice confirmation gate"),
+                        keepAwake
+                                ? I18n.get(this, "開啟", "On")
+                                : I18n.get(this, "關閉", "Off")
                 },
                 new int[]{
                         CrewTheme.EMERALD_400,
                         CrewTheme.CYAN_400,
                         messageNoConfirm
                                 ? CrewTheme.EMERALD_400
-                                : CrewTheme.TEXT_MUTED
+                                : CrewTheme.TEXT_MUTED,
+                        keepAwake ? CrewTheme.AMBER_400 : CrewTheme.TEXT_MUTED
                 },
                 new Runnable[]{
                         () -> showInterruptionSensitivityDialog(),
@@ -1823,101 +1890,7 @@ public class MainActivity extends Activity
                                                     "Message no-confirm disabled"),
                                     Toast.LENGTH_SHORT).show();
                             renderSettingsPage();
-                        }
-                });
-    }
-
-    private void showWakeStandbySettings() {
-        boolean alwaysOn = AppConfig.isAlwaysOnEnabled(this);
-        boolean notificationReady =
-                notificationPermissionGranted() && notificationsEnabled();
-
-        showSettingsGroupDialog(
-                I18n.get(this, "喚醒與待命", "Wake & Standby"),
-                new int[]{CrewIcons.WAKE, CrewIcons.BELL},
-                new String[]{
-                        I18n.get(this, "喚醒設定", "Wake Settings"),
-                        I18n.get(this, "通知", "Notifications")
-                },
-                new String[]{
-                        "「" + AppConfig.getWakePhrase(this) + "」 · "
-                                + wakeSensitivitySummary(
-                                        AppConfig.getWakeSensitivity(this))
-                                + " · "
-                                + (alwaysOn ? "ON" : "OFF"),
-                        notificationReady
-                                ? I18n.get(this, "已允許", "Allowed")
-                                : I18n.get(this, "需要處理", "Needs attention")
-                },
-                new int[]{
-                        alwaysOn ? CrewTheme.EMERALD_400 : CrewTheme.TEAL_300,
-                        notificationReady
-                                ? CrewTheme.EMERALD_400
-                                : CrewTheme.AMBER_400
-                },
-                new Runnable[]{
-                        () -> showAlwaysOnDialog(),
-                        () -> openNotificationSettings()
-                });
-    }
-
-    private void showPhoneCapabilitiesSettings() {
-        boolean accessibility = CrewAccessibilityService.isServiceRunning();
-        boolean overlay = hasOverlayPermission();
-        boolean microphone = hasMicrophonePermission();
-        boolean cameraReady =
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.M
-                        || checkSelfPermission(android.Manifest.permission.CAMERA)
-                                == PackageManager.PERMISSION_GRANTED;
-        boolean keepAwake = FloatingBubbleManager.isKeepAwakeActive();
-
-        showSettingsGroupDialog(
-                I18n.get(this, "手機能力", "Phone Capabilities"),
-                new int[]{
-                        CrewIcons.PHONE_ACTIONS,
-                        CrewIcons.BUBBLE,
-                        CrewIcons.AUDIO,
-                        CrewIcons.CAMERA,
-                        CrewIcons.SUN
-                },
-                new String[]{
-                        I18n.get(this, "螢幕操作", "Screen Actions"),
-                        I18n.get(this, "懸浮球權限", "Floating Bubble Permission"),
-                        I18n.get(this, "麥克風", "Microphone"),
-                        I18n.get(this, "相機", "Camera"),
-                        I18n.get(this, "螢幕常亮", "Keep Screen Awake")
-                },
-                new String[]{
-                        accessibility
-                                ? I18n.get(this, "已啟用", "Enabled")
-                                : I18n.get(this, "未啟用", "Not enabled"),
-                        overlay
-                                ? I18n.get(this, "已允許", "Allowed")
-                                : I18n.get(this, "未允許", "Not allowed"),
-                        microphone
-                                ? I18n.get(this, "已允許", "Allowed")
-                                : I18n.get(this, "需要權限", "Permission required"),
-                        cameraReady
-                                ? I18n.get(this, "已允許", "Allowed")
-                                : I18n.get(this, "未允許", "Not allowed"),
-                        keepAwake
-                                ? I18n.get(this, "開啟", "On")
-                                : I18n.get(this, "關閉", "Off")
-                },
-                new int[]{
-                        accessibility ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
-                        overlay ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
-                        microphone ? CrewTheme.EMERALD_400 : CrewTheme.AMBER_400,
-                        cameraReady ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
-                        keepAwake ? CrewTheme.AMBER_400 : CrewTheme.TEXT_MUTED
-                },
-                new Runnable[]{
-                        () -> showAccessibilityDisclosureDialog(),
-                        () -> openOverlaySettings(),
-                        () -> requestPermissions(
-                                new String[]{android.Manifest.permission.RECORD_AUDIO},
-                                991),
-                        () -> requestCameraPermission(),
+                        },
                         () -> {
                             boolean active =
                                     FloatingBubbleManager.toggleKeepAwake(
@@ -1936,6 +1909,75 @@ public class MainActivity extends Activity
                                     Toast.LENGTH_SHORT).show();
                             renderSettingsPage();
                         }
+                });
+    }
+
+    private void showPhoneCapabilitiesSettings() {
+        boolean accessibility = CrewAccessibilityService.isServiceRunning();
+        boolean overlay = hasOverlayPermission();
+        boolean microphone = hasMicrophonePermission();
+        boolean location = hasApproximateLocationPermission();
+        boolean cameraReady =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                        || checkSelfPermission(android.Manifest.permission.CAMERA)
+                                == PackageManager.PERMISSION_GRANTED;
+
+        showSettingsGroupDialog(
+                I18n.get(this, "手機能力", "Phone Capabilities"),
+                new int[]{
+                        CrewIcons.PHONE_ACTIONS,
+                        CrewIcons.BUBBLE,
+                        CrewIcons.AUDIO,
+                        CrewIcons.GLOBE,
+                        CrewIcons.CAMERA
+                },
+                new String[]{
+                        I18n.get(this, "螢幕操作", "Screen Actions"),
+                        I18n.get(this, "懸浮球權限", "Floating Bubble Permission"),
+                        I18n.get(this, "麥克風", "Microphone"),
+                        I18n.get(this, "位置（約略）", "Approximate Location"),
+                        I18n.get(this, "相機", "Camera")
+                },
+                new String[]{
+                        accessibility
+                                ? I18n.get(this, "已啟用（點擊可關閉）", "Enabled (tap to turn off)")
+                                : I18n.get(this, "未啟用", "Not enabled"),
+                        overlay
+                                ? I18n.get(this, "已允許", "Allowed")
+                                : I18n.get(this, "未允許", "Not allowed"),
+                        microphone
+                                ? I18n.get(this, "已允許", "Allowed")
+                                : I18n.get(this, "需要權限", "Permission required"),
+                        location
+                                ? I18n.get(this, "已允許", "Allowed")
+                                : I18n.get(this, "未允許", "Not allowed"),
+                        cameraReady
+                                ? I18n.get(this, "已允許", "Allowed")
+                                : I18n.get(this, "未允許", "Not allowed")
+                },
+                new int[]{
+                        accessibility ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
+                        overlay ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
+                        microphone ? CrewTheme.EMERALD_400 : CrewTheme.AMBER_400,
+                        location ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED,
+                        cameraReady ? CrewTheme.EMERALD_400 : CrewTheme.TEXT_MUTED
+                },
+                new Runnable[]{
+                        () -> {
+                            if (CrewAccessibilityService.isServiceRunning()) {
+                                showDisableAccessibilityDialog();
+                            } else {
+                                showAccessibilityDisclosureDialog();
+                            }
+                        },
+                        () -> openOverlaySettings(),
+                        () -> requestPermissions(
+                                new String[]{android.Manifest.permission.RECORD_AUDIO},
+                                991),
+                        () -> requestPermissions(
+                                new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
+                                993),
+                        () -> requestCameraPermission()
                 });
     }
 
@@ -2089,16 +2131,17 @@ public class MainActivity extends Activity
         return fallbackLabel;
     }
 
-    private String interruptionSummary(int value) {
-        String label;
+    private String interruptionLevelLabel(int value) {
         if (value <= 35) {
-            label = I18n.get(this, "低", "Low");
+            return I18n.get(this, "低", "Low");
         } else if (value >= 71) {
-            label = I18n.get(this, "高", "High");
-        } else {
-            label = I18n.get(this, "中", "Medium");
+            return I18n.get(this, "高", "High");
         }
-        return label + " · " + value;
+        return I18n.get(this, "中", "Medium");
+    }
+
+    private String interruptionSummary(int value) {
+        return interruptionLevelLabel(value) + " · " + value;
     }
 
     private String wakeSensitivitySummary(int value) {
