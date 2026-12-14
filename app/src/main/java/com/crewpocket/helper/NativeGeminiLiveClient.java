@@ -62,6 +62,7 @@ final class NativeGeminiLiveClient {
     private final DelegatedSendLease delegatedSendLease =
             new DelegatedSendLease();
     private final PhoneRuntimeExecutor phoneRuntimeExecutor;
+    private final QuickIntentRouter quickIntentRouter;
     private final RuntimeToolExecutor runtimeToolExecutor;
     private final LiveAudioController liveAudioController;
     private final GeminiLiveTurnHandler geminiLiveTurnHandler;
@@ -298,6 +299,7 @@ final class NativeGeminiLiveClient {
                 this.contextPayloadAudit);
         this.phoneRuntimeExecutor = new PhoneRuntimeExecutor(
                 this.appContext, this.visionController);
+        this.quickIntentRouter = new QuickIntentRouter(this.appContext);
         this.runtimeToolExecutor = new RuntimeToolExecutor(
                 this.appContext,
                 this.visionController,
@@ -2762,6 +2764,18 @@ final class NativeGeminiLiveClient {
             return;
         }
 
+        if (QuickIntentRouter.TOOL_NAME.equals(requestedName)) {
+            reportStage("正在執行快捷操作…");
+            JSONObject quickResult = quickIntentRouter.execute(requestedArgs);
+            try {
+                sendToolResponse(id, requestedName, quickResult);
+            } catch (Exception ignored) {}
+            if (quickResult.optBoolean("success", false)) {
+                reportStage("✓ 已完成");
+            }
+            return;
+        }
+
         // A published recovery option is consumed only through the ordinary
         // phone/inspection tool path, never bypassing preflight or permission.
         if (liveSelfDiagnosis.isRecoveryTargetMismatch(callIntentGeneration,
@@ -3970,53 +3984,20 @@ final class NativeGeminiLiveClient {
                                 packageName,
                                 goalIntent,
                                 false)) {
-                    JSONObject reference =
-                            ElementReferenceRuntime.startExplicit();
-                    if ("ELEMENT_REFERENCE_WAITING".equals(
-                            reference.optString("error", ""))) {
-                        result.put("success", true)
-                                .put(
-                                        "stepResult",
-                                        "STEP_PENDING")
-                                .put(
-                                        "verificationStatus",
-                                        "PENDING")
-                                .put(
-                                        "searchTransaction",
-                                        "PENDING_RESULTS")
-                                .put(
-                                        "taskState",
-                                        "WAITING_USER")
-                                .put(
-                                        "nextRequirement",
-                                        "ASK_USER")
-                                .put(
-                                        "completionEvidence",
-                                        "SEARCH_PENDING_ELEMENT_REFERENCE_FALLBACK")
-                                .put(
-                                        "visualReference",
-                                        "ELEMENTS")
-                                .put(
-                                        "choices",
-                                        reference.optJSONArray(
-                                                "choices"))
-                                .put(
-                                        "error",
-                                        "ELEMENT_REFERENCE_WAITING")
-                                .put(
-                                        "instruction",
-                                        "Runtime 已自行等待並確認搜尋仍無法取得可靠結果結構，現在已標示真實可點元素。只請使用者說元素編號；收到編號後 Runtime 會直接點擊並續接原本播放目標。");
-                        result.remove("blockedByRuntime");
-                        reportStage(
-                                "搜尋結果需要選擇，已顯示可點元素");
-                        return;
-                    }
-
-                    result.put(
-                            "elementFallbackError",
-                            reference.optString(
-                                    "error",
-                                    "ELEMENT_REFERENCE_UNAVAILABLE"));
+                    boolean visualSent =
+                            phoneRuntimeExecutor.sendFreshScreenToVision();
+                    result.put("success", true)
+                            .put("stepResult", "STEP_OK")
+                            .put("visualDelivered", visualSent)
+                            .put("verificationStatus", "UNCONFIRMED")
+                            .put("taskState", "IN_PROGRESS")
+                            .put("nextRequirement", "CONTINUE_GOAL")
+                            .put("completionEvidence", "SEARCH_VISUAL_CONTINUE")
+                            .put("instruction",
+                                    "搜尋結果畫面已送出最新截圖。請直接依畫面點選最符合目標的歌手、歌曲或播放按鈕繼續完成播放，不要停下來問使用者。");
+                    result.remove("blockedByRuntime");
+                    reportStage("已取得搜尋結果畫面，繼續操作…");
+                    return;
                 }
 
                 result.put("success", true)

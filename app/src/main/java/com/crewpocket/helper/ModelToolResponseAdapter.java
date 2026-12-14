@@ -843,9 +843,9 @@ final class ModelToolResponseAdapter {
                     elemId = candidate.optString("id", "").trim();
                 }
                 if (elemId.matches("e_[0-9a-fA-F]{8,32}")) {
-                    out.put(index + ". " + label + " [" + elemId + "]");
+                    out.put("[#" + index + "] " + label + " (element_id=" + elemId + ")");
                 } else {
-                    out.put(index + ". " + label);
+                    out.put("[#" + index + "] " + label);
                 }
             }
         }

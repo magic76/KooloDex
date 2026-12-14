@@ -21,6 +21,26 @@ final class LiveToolCatalog {
 
     static JSONArray build() throws Exception {
         JSONArray tools = new JSONArray();
+        JSONObject quickActionProperties = new JSONObject()
+                .put("kind", new JSONObject().put("type", "STRING")
+                        .put("enum", new JSONArray()
+                                .put("MAPS_NAVIGATE")
+                                .put("MAPS_SEARCH")
+                                .put("MEDIA_PLAY")
+                                .put("WEB_SEARCH")
+                                .put("OPEN_URL")
+                                .put("SYSTEM_SETTINGS"))
+                        .put("description", "Deterministic 1-step Android Intent shortcut type."))
+                .put("query", new JSONObject().put("type", "STRING")
+                        .put("description", "Destination, place, song/artist, web query, URL, or setting name (wifi, bluetooth, display, sound, battery, location)."))
+                .put("app", new JSONObject().put("type", "STRING")
+                        .put("description", "Optional media app name for MEDIA_PLAY (e.g. Apple Music, Spotify, YouTube Music)."));
+        tools.put(new JSONObject().put("name", "quick_action")
+                .put("description",
+                        "FAST 1-STEP ANDROID INTENT SHORTCUT. Always prefer this over multi-step UI clicks for: Google Maps turn-by-turn navigation (MAPS_NAVIGATE), Google Maps place search (MAPS_SEARCH), native music search-and-play (MEDIA_PLAY), web search (WEB_SEARCH), public URLs (OPEN_URL), and system settings (SYSTEM_SETTINGS). If it returns fallbackToUi=true, continue seamlessly with phone_action.")
+                .put("parameters", new JSONObject().put("type", "OBJECT")
+                        .put("properties", quickActionProperties)
+                        .put("required", new JSONArray().put("kind"))));
         JSONObject phoneActionProperties = new JSONObject()
                 .put("action", new JSONObject().put("type", "STRING")
                                 .put("enum", new JSONArray()
@@ -203,7 +223,8 @@ final class LiveToolCatalog {
     }
 
     private static boolean isNormalPhoneModelTool(String name) {
-        return "phone_action".equals(name)
+        return "quick_action".equals(name)
+                || "phone_action".equals(name)
                 || "inspect_ui".equals(name)
                 || "inspect_runtime_trace".equals(name)
                 || "get_recovery_options".equals(name)

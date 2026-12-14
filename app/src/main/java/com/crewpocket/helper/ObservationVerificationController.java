@@ -324,9 +324,27 @@ final class ObservationVerificationController {
             actionResult.put(
                     "runtimeContext",
                     workingContext.toModelJson());
+
+            if (!actionResult.optBoolean("visualMarked", false)
+                    && !actionResult.optBoolean("visualDelivered", false)
+                    && shouldAutoSendVision(actionName)) {
+                if (phoneRuntimeExecutor.sendFreshScreenToVision()) {
+                    actionResult.put("visualDelivered", true);
+                }
+            }
         } catch (Exception ignored) {}
 
         return actionResult;
+    }
+
+    private static boolean shouldAutoSendVision(String actionName) {
+        return "launch_app".equals(actionName)
+                || "search_current_app".equals(actionName)
+                || "commit_search".equals(actionName)
+                || "tap_screen".equals(actionName)
+                || "tap_element".equals(actionName)
+                || "swipe_screen".equals(actionName)
+                || "press_key".equals(actionName);
     }
 
     boolean blocksOutcomeReconciliation(JSONObject result) {

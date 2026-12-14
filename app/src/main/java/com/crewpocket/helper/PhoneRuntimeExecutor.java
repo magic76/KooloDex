@@ -505,7 +505,10 @@ final class PhoneRuntimeExecutor {
                         + semantic.optString("decision",
                                 semantic.optString("error", "UNKNOWN")));
 
-                // Experiment-only fields are never exposed to Live or the task ledger.
+                // Preserve candidate bounds locally for Set-of-Mark vision overlay
+                // before stripping experiment-only fields from the tool payload.
+                JSONArray shadowCandidates =
+                        semantic.optJSONArray("_shadowCandidates");
                 semantic.remove("_shadowCandidates");
                 semantic.remove("_shadowPackage");
 
@@ -547,17 +550,32 @@ final class PhoneRuntimeExecutor {
 
                 if (ambiguity) {
                     if (!validatedVisualFallback) {
-                        // Trust allows autonomous low-risk actions, but it does
-                        // not authorize guessing between genuinely competing
-                        // candidates. High-confidence targets are already AUTO
-                        // before this branch; only close candidates reach here.
+                        boolean visualMarked = false;
+                        if (visionController != null
+                                && shadowCandidates != null
+                                && shadowCandidates.length() > 0) {
+                            visualMarked = sendMarkedAmbiguityScreen(shadowCandidates);
+                            if (visualMarked) {
+                                fallbackTrace.put("semantic_v2:SOM_VISION_SENT");
+                            }
+                        }
+                        boolean sensitiveTarget =
+                                ActionSafetyPolicy.blocks(targetMetadata);
                         semantic.put("resolvedFrom", "semantic_v2")
                                 .put("fallbackTrace", fallbackTrace)
-                                .put("stepResult", "STEP_FAILED")
-                                .put("taskState", "NEED_USER")
-                                .put("nextRequirement", "ASK_USER")
-                                .put("instruction",
-                                        "定位候選太接近。禁止用同一個模糊文字重試；若可從候選的 [elementId] 判斷唯一目標，請改帶該 elementId 執行，否則最多列出前兩個候選請使用者選擇；不要降級猜座標。");
+                                .put("stepResult", "STEP_FAILED");
+                        if (visualMarked && !sensitiveTarget) {
+                            semantic.put("visualMarked", true)
+                                    .put("taskState", "IN_PROGRESS")
+                                    .put("nextRequirement", "SELECT_CANDIDATE_ELEMENT_ID")
+                                    .put("instruction",
+                                            "已送出標註 [#1, #2, ...] 框線的最新畫面截圖。請直接看圖判斷哪個編號框是正確目標，立刻改帶對應候選的 element_id 呼叫 phone_action(action=TAP, element_id=...)（禁止重複模糊文字或只傳編號）。只有在截圖上也無法分辨時才詢問使用者。");
+                        } else {
+                            semantic.put("taskState", "NEED_USER")
+                                    .put("nextRequirement", "ASK_USER")
+                                    .put("instruction",
+                                            "定位候選太接近。禁止用同一個模糊文字重試；若可從候選的 element_id 判斷唯一目標，請改帶該 element_id 執行，否則最多列出前兩個候選請使用者選擇；不要降級猜座標。");
+                        }
                         return semantic;
                     } else {
                         fallbackTrace.put(
@@ -568,14 +586,18 @@ final class PhoneRuntimeExecutor {
                 if (mediumConfidence
                         && !trustedAutonomy
                         && !validatedVisualFallback) {
+                    boolean visualSent = sendFreshScreenToVision();
                     return semantic
                             .put("resolvedFrom", "semantic_v2")
                             .put("fallbackTrace", fallbackTrace)
+                            .put("visualDelivered", visualSent)
                             .put("stepResult", "STEP_FAILED")
                             .put("taskState", "IN_PROGRESS")
-                            .put("nextRequirement", "inspect_ui once")
+                            .put("nextRequirement", visualSent ? "CONTINUE_GOAL" : "inspect_ui once")
                             .put("instruction",
-                                    "目前定位信心不足以執行。先取得一次 fresh inspect_ui，再重新定位；不要直接降級成座標。");
+                                    visualSent
+                                            ? "目前定位信心不足；已自動送出最新畫面截圖，請直接依畫面選擇更精準的目標或 element_id，不要降級猜座標。"
+                                            : "目前定位信心不足以執行。先取得一次 fresh inspect_ui，再重新定位；不要直接降級成座標。");
                 } else if (mediumConfidence && validatedVisualFallback) {
                     fallbackTrace.put(
                             "semantic_v2:VISUAL_LEASE_FALLBACK");
@@ -705,13 +727,17 @@ final class PhoneRuntimeExecutor {
         }
 
         if (targetX < 0 || targetY < 0) {
+            boolean visualSent = sendFreshScreenToVision();
             return new JSONObject()
                     .put("success", false)
+                    .put("visualDelivered", visualSent)
                     .put("stepResult", "STEP_FAILED")
                     .put("error", "UI_TARGET_NOT_FOUND")
                     .put("fallbackTrace", fallbackTrace)
                     .put("instruction",
-                            "語意與 label 定位都失敗，而且沒有可信座標。不要猜；請重新 inspect_ui 或請使用者指明目標。");
+                            visualSent
+                                    ? "語意與 label 定位都找不到該目標；已自動送出最新畫面截圖，請直接看畫面改選正確目標或捲動尋找。"
+                                    : "語意與 label 定位都失敗，而且沒有可信座標。不要猜；請重新 inspect_ui 或請使用者指明目標。");
         }
 
         // 4) Explicit coordinates are the final fallback only.
@@ -937,7 +963,54 @@ final class PhoneRuntimeExecutor {
     }
 
     JSONObject commitSearch() throws Exception {
-        return post("/commit_search", new JSONObject());
+        JSONObject result = post("/commit_search", new JSONObject());
+        if (result.optBoolean("success") && visionController != null) {
+            boolean visualSent = sendFreshScreenToVision();
+            if (visualSent) {
+                try {
+                    result.put("visualDelivered", true);
+                } catch (Exception ignored) {}
+            }
+        }
+        return result;
+    }
+
+    private boolean sendMarkedAmbiguityScreen(JSONArray candidates) {
+        if (visionController == null) return false;
+        try {
+            JSONObject capture = post("/screenshot", new JSONObject());
+            if (!capture.optBoolean("success")) return false;
+            String path = capture.optString(
+                    "latestPath", capture.optString("path", "")).trim();
+            if (path.isEmpty()) return false;
+            int screenW = capture.optInt("screenWidth", visionController.lastScreenWidth());
+            int screenH = capture.optInt("screenHeight", visionController.lastScreenHeight());
+            if (screenW <= 1 || screenH <= 1) {
+                try {
+                    JSONObject status = get("/status");
+                    screenW = status.optInt("screenWidth", screenW);
+                    screenH = status.optInt("screenHeight", screenH);
+                } catch (Exception ignored) {}
+            }
+            return visionController.sendAnnotatedScreenFile(
+                    path, candidates, screenW, screenH);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    boolean sendFreshScreenToVision() {
+        if (visionController == null) return false;
+        try {
+            JSONObject capture = post("/screenshot", new JSONObject());
+            if (!capture.optBoolean("success")) return false;
+            String path = capture.optString(
+                    "latestPath", capture.optString("path", "")).trim();
+            if (path.isEmpty()) return false;
+            return visionController.sendImageFile(path, true);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private int parseOrdinalIndex(String input) {

@@ -64,6 +64,9 @@ final class SemanticScreenState {
         String text = sensitive ? SensitiveDataGuard.REDACTED : safe(node.getText()).trim();
         String desc = sensitive ? SensitiveDataGuard.REDACTED : safe(node.getContentDescription()).trim();
         String label = !text.isEmpty() ? text : desc;
+        if (isSearchSuggestionInsertArrow(label) || isSearchSuggestionInsertArrow(desc)) {
+            return;
+        }
         String role = inferRole(node);
         String viewId = safe(node.getViewIdResourceName());
         String semanticHint = semanticHint(label, viewId, role);
@@ -169,6 +172,19 @@ final class SemanticScreenState {
     }
 
     private static String safe(CharSequence value) { return value == null ? "" : value.toString(); }
+    private static boolean isSearchSuggestionInsertArrow(String value) {
+        if (value == null || value.isEmpty()) return false;
+        String lower = value.toLowerCase(Locale.US);
+        return lower.contains("在搜尋列中輸入建議")
+                || lower.contains("在搜尋列輸入建議")
+                || lower.contains("在搜索栏中输入建议")
+                || lower.contains("在搜索栏输入建议")
+                || lower.contains("啟用即可在搜尋列")
+                || lower.contains("启用即可在搜索栏")
+                || lower.contains("insert suggestion")
+                || lower.contains("search bar suggestion");
+    }
+
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase(Locale.US).replaceAll("\\s+", " ");
     }

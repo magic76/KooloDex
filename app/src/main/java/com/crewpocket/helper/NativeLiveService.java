@@ -713,6 +713,17 @@ public class NativeLiveService extends Service {
         }
     }
 
+    static boolean sendDebugText(String text) {
+        NativeLiveService service = instance;
+        if (service == null || text == null || text.trim().isEmpty()) return false;
+        if ((service.getApplicationInfo().flags
+                & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return false;
+        }
+        NativeGeminiLiveClient live = service.client;
+        return live != null && live.isSetupReady() && live.sendText(text.trim());
+    }
+
     /** Compatibility bridge for page-owned Live audio. Never starts a service. */
     static void suspendIdleWakeIfRunning() {
         NativeLiveService running = instance;

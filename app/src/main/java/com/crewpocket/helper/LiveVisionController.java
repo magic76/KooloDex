@@ -2,8 +2,14 @@ package com.crewpocket.helper;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.util.Base64;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -21,9 +27,9 @@ final class LiveVisionController {
         boolean send(String payload);
     }
 
-    // 0120: keep full-screen and selected-region text readable on tall phones.
-    // Selected-region crops use the same cap but never become a phone coordinate space.
-    private static final int MAX_VISION_EDGE = 1536;
+    // Keep full-screen vision frames lightweight (~35-45 KB) for low-latency
+    // Gemini 4 Live WebSocket delivery while keeping text and SoM badges crisp.
+    private static final int MAX_VISION_EDGE = 768;
 
     private final Sender sender;
     private final ContextPayloadAudit payloadAudit;
@@ -80,7 +86,7 @@ final class LiveVisionController {
         }
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try {
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 72, output);
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 60, output);
         } finally {
             bitmap.recycle();
         }
@@ -92,6 +98,123 @@ final class LiveVisionController {
                 video,
                 isScreenFrame ? "screen_jpeg" : "camera_frame_jpeg",
                 jpeg.length);
+    }
+
+    /**
+     * Render Set-of-Mark numbered bounding boxes for competing candidates onto
+     * a fresh screen capture so Gemini 4 can visually disambiguate and pick
+     * the exact element_id without guessing coordinates or interrupting the user.
+     */
+    boolean sendAnnotatedScreenFile(
+            String path,
+            JSONArray candidates,
+            int screenWidth,
+            int screenHeight) throws Exception {
+        if (candidates == null || candidates.length() == 0) {
+            return sendImageFile(path, true);
+        }
+        Bitmap decoded = BitmapFactory.decodeFile(path);
+        if (decoded == null) return false;
+        int sourceWidth = decoded.getWidth();
+        int sourceHeight = decoded.getHeight();
+        int maxEdge = MAX_VISION_EDGE;
+        Bitmap scaled;
+        if (Math.max(sourceWidth, sourceHeight) > maxEdge) {
+            float scale = maxEdge / (float) Math.max(sourceWidth, sourceHeight);
+            scaled = Bitmap.createScaledBitmap(
+                    decoded,
+                    Math.round(sourceWidth * scale),
+                    Math.round(sourceHeight * scale),
+                    true);
+            decoded.recycle();
+        } else {
+            scaled = decoded;
+        }
+
+        Bitmap mutable = scaled.isMutable()
+                ? scaled
+                : scaled.copy(Bitmap.Config.ARGB_8888, true);
+        if (mutable != scaled) {
+            scaled.recycle();
+        }
+        if (mutable == null) return false;
+
+        int imgW = mutable.getWidth();
+        int imgH = mutable.getHeight();
+        lastVisionWidth = imgW;
+        lastVisionHeight = imgH;
+        lastScreenWidth = screenWidth > 1 ? screenWidth : sourceWidth;
+        lastScreenHeight = screenHeight > 1 ? screenHeight : sourceHeight;
+
+        float sx = imgW / (float) Math.max(1, lastScreenWidth);
+        float sy = imgH / (float) Math.max(1, lastScreenHeight);
+
+        try {
+            Canvas canvas = new Canvas(mutable);
+            Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            boxPaint.setStyle(Paint.Style.STROKE);
+            boxPaint.setStrokeWidth(Math.max(3f, imgW * 0.0045f));
+            boxPaint.setColor(Color.rgb(45, 212, 191)); // CrewTheme TEAL_400
+
+            Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            badgeBg.setStyle(Paint.Style.FILL);
+            badgeBg.setColor(Color.argb(235, 15, 23, 42));
+
+            Paint badgeBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+            badgeBorder.setStyle(Paint.Style.STROKE);
+            badgeBorder.setStrokeWidth(Math.max(2f, imgW * 0.003f));
+            badgeBorder.setColor(Color.rgb(45, 212, 191));
+
+            Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setColor(Color.WHITE);
+            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            float textSize = Math.max(24f, imgW * 0.032f);
+            textPaint.setTextSize(textSize);
+
+            int maxMarks = Math.min(8, candidates.length());
+            for (int i = 0; i < maxMarks; i++) {
+                JSONObject cand = candidates.optJSONObject(i);
+                if (cand == null) continue;
+                JSONObject bounds = cand.optJSONObject("bounds");
+                if (bounds == null) continue;
+                float left = clamp(Math.round(bounds.optInt("left", 0) * sx), 0, imgW - 2);
+                float top = clamp(Math.round(bounds.optInt("top", 0) * sy), 0, imgH - 2);
+                float right = clamp(Math.round(bounds.optInt("right", 0) * sx), (int) left + 2, imgW);
+                float bottom = clamp(Math.round(bounds.optInt("bottom", 0) * sy), (int) top + 2, imgH);
+                if (right - left < 4 || bottom - top < 4) continue;
+
+                RectF box = new RectF(left, top, right, bottom);
+                canvas.drawRoundRect(box, 8f, 8f, boxPaint);
+
+                int idx = cand.optInt("index", i + 1);
+                String tag = "#" + idx;
+                float padX = textSize * 0.35f;
+                float padY = textSize * 0.22f;
+                float textW = textPaint.measureText(tag);
+                float badgeW = textW + padX * 2f;
+                float badgeH = textSize + padY * 2f;
+                float bx = Math.max(2f, Math.min(left, imgW - badgeW - 2f));
+                float by = top - badgeH - 2f;
+                if (by < 2f) by = Math.min(top + 2f, imgH - badgeH - 2f);
+
+                RectF badge = new RectF(bx, by, bx + badgeW, by + badgeH);
+                canvas.drawRoundRect(badge, 8f, 8f, badgeBg);
+                canvas.drawRoundRect(badge, 8f, 8f, badgeBorder);
+                Paint.FontMetrics fm = textPaint.getFontMetrics();
+                float baseline = badge.centerY() - (fm.ascent + fm.descent) * 0.5f;
+                canvas.drawText(tag, bx + padX, baseline, textPaint);
+            }
+
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            mutable.compress(Bitmap.CompressFormat.JPEG, 62, output);
+            byte[] jpeg = output.toByteArray();
+            JSONObject video = new JSONObject()
+                    .put("mimeType", "image/jpeg")
+                    .put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP));
+            return sendVideo(video, "screen_som_jpeg", jpeg.length);
+        } finally {
+            mutable.recycle();
+        }
     }
 
     boolean sendSelectedRegionSnapshot(SelectedRegionContext selected) throws Exception {

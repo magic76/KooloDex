@@ -343,10 +343,14 @@ final class SearchResultSelectionRuntime {
                 || lower.contains("tap to activate")
                 || lower.contains("enable to")
                 || lower.contains("search bar suggestion")
+                || lower.contains("insert suggestion")
+                || lower.contains("refine query")
                 || lower.contains("啟用即可")
                 || lower.contains("启用即可")
                 || lower.contains("在搜尋列輸入建議")
-                || lower.contains("在搜索栏输入建议")) {
+                || lower.contains("在搜尋列中輸入建議")
+                || lower.contains("在搜索栏输入建议")
+                || lower.contains("在搜索栏中输入建议")) {
             return false;
         }
 

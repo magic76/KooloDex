@@ -161,6 +161,11 @@ final class UiLocatorScorer {
         if (spec.actionKind == UiTargetSpec.ActionKind.TAP && !node.clickable) {
             return new Score(node, 0, 0.0, blocked, false, false, reasons);
         }
+        if (spec.actionKind == UiTargetSpec.ActionKind.TAP
+                && isSearchSuggestionInsertArrow(node.label, node.contentDescription)
+                && !isSearchSuggestionInsertArrow(spec.label, "")) {
+            return new Score(node, 0, 0.0, blocked, false, false, reasons);
+        }
         if (spec.actionKind == UiTargetSpec.ActionKind.TYPE && !node.editable) {
             return new Score(node, 0, 0.0, blocked, false, false, reasons);
         }
@@ -386,6 +391,19 @@ final class UiLocatorScorer {
     private static String resourceTail(String value) {
         int slash = value.lastIndexOf('/');
         return slash >= 0 && slash + 1 < value.length() ? value.substring(slash + 1) : value;
+    }
+
+    private static boolean isSearchSuggestionInsertArrow(String a, String b) {
+        String combined = ((a == null ? "" : a) + " " + (b == null ? "" : b))
+                .toLowerCase(java.util.Locale.ROOT);
+        return combined.contains("在搜尋列中輸入建議")
+                || combined.contains("在搜尋列輸入建議")
+                || combined.contains("在搜索栏中输入建议")
+                || combined.contains("在搜索栏输入建议")
+                || combined.contains("啟用即可在搜尋列")
+                || combined.contains("启用即可在搜索栏")
+                || combined.contains("insert suggestion")
+                || combined.contains("search bar suggestion");
     }
 
     private static String norm(String value) {
