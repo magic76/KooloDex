@@ -3724,7 +3724,11 @@ final class NativeGeminiLiveClient {
                                     afterPackage,
                                     freshAfter);
                     if (verifiedStandaloneAppOpen) {
-                        result.put("taskState", "DONE")
+                        // Use ANSWER_READY rather than immediate DONE so a
+                        // misclassified multi-step goal (e.g. open App + type/search)
+                        // can still emit its follow-up tool call without being
+                        // blocked by OPERATIONAL_TURN_NOT_FINALIZED.
+                        result.put("taskState", "ANSWER_READY")
                                 .put("completionEvidence",
                                         "APP_OPEN_FOREGROUND_VERIFIED")
                                 .put("nextRequirement", "NONE")
