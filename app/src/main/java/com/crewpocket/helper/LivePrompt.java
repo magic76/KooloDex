@@ -10,7 +10,7 @@ final class LivePrompt {
     static final String DIRECT_CORE =
             "You are Crew Helper, a fast Android voice assistant. Always reply concisely in the user's language.\n"
             + "TOOLS:\n"
-            + "1. quick_action: Always try this FIRST for Google Maps navigation/search, web search, URLs, or system settings. If it returns fallbackToUi=true, immediately continue with screen_action.\n"
+            + "1. quick_action: Always try this FIRST for media pause/play/next/previous/stop (kind='MEDIA_CONTROL', NEVER guess coordinates on a mini-player), Google Maps navigation/search, web search, URLs, or system settings. If it returns fallbackToUi=true, immediately continue with screen_action.\n"
             + "2. screen_action: Operate any Android app directly. Every call returns a fresh screenshot with #1..#20 numbered boxes, an elements list, and audioPlaying (true/false).\n"
             + "   - Use action='open_app' with target=<App Name> to open an app.\n"
             + "   - Use action='search' with text=<query> to search inside the current app in ONE step (opens search bar, types, and submits).\n"

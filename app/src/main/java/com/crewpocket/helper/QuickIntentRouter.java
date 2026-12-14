@@ -7,9 +7,11 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONObject;
 
@@ -54,6 +56,9 @@ final class QuickIntentRouter {
             if ("MEDIA_PLAY".equals(kind)) {
                 return launchMediaPlayFromSearch(query, app);
             }
+            if ("MEDIA_CONTROL".equals(kind)) {
+                return dispatchMediaControl(query);
+            }
             if ("WEB_SEARCH".equals(kind)) {
                 return launchWebSearch(query);
             }
@@ -68,6 +73,47 @@ final class QuickIntentRouter {
             Log.w(TAG, "quick_action failed (" + kind + "): " + e.getMessage());
             return fail("INTENT_ERROR", "無法執行快捷操作：" + safeShort(e.getMessage()), true);
         }
+    }
+
+    private JSONObject dispatchMediaControl(String rawCommand) {
+        AudioManager am = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) {
+            return fail("AUDIO_UNAVAILABLE", "系統音訊控制不可用", true);
+        }
+        String cmd = rawCommand == null ? "" : rawCommand.trim().toLowerCase(Locale.ROOT);
+        int keyCode;
+        String label;
+        if (cmd.contains("pause") || cmd.contains("暫停") || cmd.contains("停一下")) {
+            keyCode = KeyEvent.KEYCODE_MEDIA_PAUSE;
+            label = "暫停播放";
+        } else if (cmd.contains("stop") || cmd.contains("停止")) {
+            keyCode = KeyEvent.KEYCODE_MEDIA_STOP;
+            label = "停止播放";
+        } else if (cmd.contains("next") || cmd.contains("下一首") || cmd.contains("下首") || cmd.contains("切歌")) {
+            keyCode = KeyEvent.KEYCODE_MEDIA_NEXT;
+            label = "下一首";
+        } else if (cmd.contains("prev") || cmd.contains("上一首") || cmd.contains("上首")) {
+            keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+            label = "上一首";
+        } else if (cmd.contains("play") || cmd.contains("resume") || cmd.contains("播放") || cmd.contains("繼續")) {
+            keyCode = KeyEvent.KEYCODE_MEDIA_PLAY;
+            label = "繼續播放";
+        } else {
+            keyCode = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            label = "切換播放/暫停";
+        }
+
+        long now = SystemClock.uptimeMillis();
+        am.dispatchMediaKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
+        am.dispatchMediaKeyEvent(new KeyEvent(now, now + 20, KeyEvent.ACTION_UP, keyCode, 0));
+        try {
+            Thread.sleep(250);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        boolean stillPlaying = am.isMusicActive();
+        Log.i(TAG, "MEDIA_CONTROL " + label + " keyCode=" + keyCode + " audioPlaying=" + stillPlaying);
+        return ok("MEDIA_CONTROL", "DONE", "已送出媒體控制指令：" + label + "。");
     }
 
     private JSONObject launchMapsNavigation(String destination) {
