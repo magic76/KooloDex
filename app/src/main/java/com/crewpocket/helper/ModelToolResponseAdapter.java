@@ -618,7 +618,7 @@ final class ModelToolResponseAdapter {
             if (source == null && result.optJSONArray("important") != null) {
                 source = result;
             }
-            if (source == null && !result.optBoolean("visualSent", false)) {
+            if (source == null) {
                 source = result.optJSONObject("semanticFallback");
             }
 
