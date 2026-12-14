@@ -202,6 +202,38 @@ public final class AgentTaskLifecyclePolicyTest {
                         false,
                         0),
                 "read-only screenshot task may finish from fresh evidence");
+        check(!AgentTaskLifecyclePolicy.canFinishAfterModelReply(
+                        "EVIDENCE_AVAILABLE",
+                        "inspect_ui",
+                        false,
+                        false,
+                        0,
+                        "MEDIA:PLAY"),
+                "pre-action inspect_ui must never complete a MEDIA:PLAY goal");
+        check(!AgentTaskLifecyclePolicy.canFinishAfterModelReply(
+                        "EVIDENCE_AVAILABLE",
+                        "inspect_ui",
+                        false,
+                        false,
+                        0,
+                        "MESSAGE:SEND"),
+                "pre-action inspect_ui must never complete a MESSAGE:SEND goal");
+        check(AgentTaskLifecyclePolicy.canFinishAfterModelReply(
+                        "DONE",
+                        "inspect_ui",
+                        false,
+                        false,
+                        0,
+                        "MEDIA:PLAY"),
+                "explicit Runtime DONE still completes MEDIA:PLAY");
+        check(AgentTaskLifecyclePolicy.canFinishAfterModelReply(
+                        "EVIDENCE_AVAILABLE",
+                        "inspect_ui",
+                        false,
+                        false,
+                        0,
+                        ""),
+                "read-only inspect_ui with no operational goal may finish");
 
         check(AgentTaskLifecyclePolicy.verifiedAppOpenIsTerminal(
                         "APP:OPEN", "launch_app", true, "",

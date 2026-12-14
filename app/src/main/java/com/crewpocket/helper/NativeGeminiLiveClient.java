@@ -141,6 +141,7 @@ final class NativeGeminiLiveClient {
     // completed speech utterances before the interaction becomes idle.
     private boolean currentModelTurnHadToolCall = false;
     private boolean currentModelTurnProducedSpeech = false;
+    private boolean currentModelTurnWithheldSpeech = false;
     // 0047: transcript text is not audible-output proof.
     private String lastReportedInteractionStatus = "";
     private long lastAppOpenRecoveryGeneration = -1L;
@@ -387,6 +388,11 @@ final class NativeGeminiLiveClient {
                             String finalReply) {
                         NativeGeminiLiveClient.this
                                 .finishAgentTask(task, reason, finalReply);
+                    }
+
+                    @Override public String currentGoalIntent() {
+                        return workingContext.toProgressJson()
+                                .optString("goalIntent", "");
                     }
                 });
 
@@ -950,10 +956,10 @@ final class NativeGeminiLiveClient {
                     .put("success", false)
                     .put("stale", true)
                     .put("blockedByRuntime", true)
-                    .put("taskState", "DONE")
-                    .put("error", "TASK_ALREADY_FINISHED")
+                    .put("taskState", "STALE_INTENT")
+                    .put("error", "INTENT_ALREADY_CLOSED")
                     .put("instruction",
-                            "This user intent already finished. Do not call more tools; wait for a new user instruction."));
+                            "This user intent is already closed. Do not call more tools, and do NOT claim an action or playback succeeded unless you already verified it; wait for a new user instruction."));
         } catch (Exception ignored) {}
     }
 
@@ -1751,6 +1757,9 @@ final class NativeGeminiLiveClient {
                     }
                 }
             } else if (withholdForVerification) {
+                if (!responseHasToolCall && substantiveModelProgress) {
+                    markCurrentModelTurnWithheldSpeech();
+                }
                 Log.d(
                         TAG,
                         "暫緩未驗證的 Agent 回覆，等待 inspect_ui 證據");
@@ -4605,6 +4614,7 @@ final class NativeGeminiLiveClient {
             currentModelTurnHadToolCall = true;
             // Any speech before a later tool call was intermediate, not final.
             currentModelTurnProducedSpeech = false;
+            currentModelTurnWithheldSpeech = false;
         }
     }
 
@@ -4621,22 +4631,34 @@ final class NativeGeminiLiveClient {
         }
     }
 
+    private void markCurrentModelTurnWithheldSpeech() {
+        synchronized (agentLock) {
+            currentModelTurnWithheldSpeech = true;
+        }
+    }
+
     /**
      * Consume whole-turn state exactly at server turnComplete.
      *
-     * A tool-call turn with no later visible speech must not be mistaken for
-     * a silent final answer just because turnComplete arrived in another frame.
+     * A tool-call turn with no later speech (visible or withheld) must not be
+     * mistaken for a silent final answer just because turnComplete arrived in
+     * another frame. When Runtime itself withheld model speech for post-action
+     * verification, turnComplete MUST still evaluate the task so Runtime can
+     * immediately request inspect_ui instead of deadlocking until watchdog.
      */
     private boolean shouldEvaluateAgentTaskAtTurnComplete() {
         boolean hadToolCall;
         boolean producedSpeech;
+        boolean withheldSpeech;
         synchronized (agentLock) {
             hadToolCall = currentModelTurnHadToolCall;
             producedSpeech = currentModelTurnProducedSpeech;
+            withheldSpeech = currentModelTurnWithheldSpeech;
             currentModelTurnHadToolCall = false;
             currentModelTurnProducedSpeech = false;
+            currentModelTurnWithheldSpeech = false;
         }
-        if (hadToolCall && !producedSpeech) {
+        if (hadToolCall && !producedSpeech && !withheldSpeech) {
             Log.d(TAG, "0046 tool-call turn complete; defer Agent completion");
             return false;
         }
@@ -4647,6 +4669,7 @@ final class NativeGeminiLiveClient {
         synchronized (agentLock) {
             currentModelTurnHadToolCall = false;
             currentModelTurnProducedSpeech = false;
+            currentModelTurnWithheldSpeech = false;
         }
     }
 

@@ -120,6 +120,22 @@ final class AgentTaskLifecyclePolicy {
             boolean requiresPostActionInspection,
             boolean hasBlockedReason,
             int mutationActions) {
+        return canFinishAfterModelReply(
+                taskState,
+                lastToolName,
+                requiresPostActionInspection,
+                hasBlockedReason,
+                mutationActions,
+                "");
+    }
+
+    static boolean canFinishAfterModelReply(
+            String taskState,
+            String lastToolName,
+            boolean requiresPostActionInspection,
+            boolean hasBlockedReason,
+            int mutationActions,
+            String goalIntent) {
         if (requiresPostActionInspection) return false;
         if (hasBlockedReason) return true;
 
@@ -131,6 +147,13 @@ final class AgentTaskLifecyclePolicy {
                 || "WAITING_BACKGROUND".equals(state)
                 || "NEED_USER".equals(state)
                 || "IN_PROGRESS".equals(state)) {
+            return false;
+        }
+
+        // An operational goal (e.g. MEDIA:PLAY, APP:OPEN, MESSAGE:SEND) must
+        // never close as COMPLETED after only a pre-action observation
+        // (inspect_ui / take_screenshot with 0 mutations).
+        if (GoalIntentKey.isAllowed(goalIntent)) {
             return false;
         }
 

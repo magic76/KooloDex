@@ -838,7 +838,15 @@ final class ModelToolResponseAdapter {
                 String label = clip(candidate.optString("label", ""), MAX_LABEL);
                 if (label.isEmpty()) continue;
                 int index = candidate.optInt("index", i + 1);
-                out.put(index + ". " + label);
+                String elemId = candidate.optString("elementId", "").trim();
+                if (elemId.isEmpty()) {
+                    elemId = candidate.optString("id", "").trim();
+                }
+                if (elemId.matches("e_[0-9a-fA-F]{8,32}")) {
+                    out.put(index + ". " + label + " [" + elemId + "]");
+                } else {
+                    out.put(index + ". " + label);
+                }
             }
         }
         return out;

@@ -557,7 +557,7 @@ final class PhoneRuntimeExecutor {
                                 .put("taskState", "NEED_USER")
                                 .put("nextRequirement", "ASK_USER")
                                 .put("instruction",
-                                        "定位候選太接近。最多列出前兩個 Runtime candidates，直接請使用者選一個；不要再 inspect，也不要降級猜座標。");
+                                        "定位候選太接近。禁止用同一個模糊文字重試；若可從候選的 [elementId] 判斷唯一目標，請改帶該 elementId 執行，否則最多列出前兩個候選請使用者選擇；不要降級猜座標。");
                         return semantic;
                     } else {
                         fallbackTrace.put(

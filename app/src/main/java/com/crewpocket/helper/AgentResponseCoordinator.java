@@ -15,6 +15,7 @@ final class AgentResponseCoordinator {
         void reportStage(String text);
         boolean sendInternalDirective(String text);
         void finishTask(AgentTaskRecord task, String reason, String finalReply);
+        String currentGoalIntent();
     }
 
     private static final long FINAL_RESPONSE_WAIT_MS = 12_000L;
@@ -159,7 +160,8 @@ final class AgentResponseCoordinator {
                         task.lastToolName,
                         task.requiresPostActionInspection,
                         task.blockedReason != null,
-                        task.mutationActions);
+                        task.mutationActions,
+                        host.currentGoalIntent());
         if (!completionReady) {
             requestNextToolAfterIntermediateReply(task);
             return;
