@@ -50,17 +50,10 @@ final class AgentSpeechGatePolicy {
         if (!awaitingModel) return false;
         if (requiresPostActionInspection) return true;
 
-        boolean completionReady =
-                AgentTaskLifecyclePolicy.canFinishAfterModelReply(
-                        taskState,
-                        lastToolName,
-                        requiresPostActionInspection,
-                        hasBlockedReason,
-                        mutationActions);
-
-        // Once the phone has been mutated, intermediate narration stays hidden
-        // until Runtime has terminal/answer-ready evidence.
-        return mutationActions > 0 && !completionReady;
+        // Allow Gemini's spoken questions and updates to remain audible and
+        // visible during active tasks; only WAITING_BACKGROUND and required
+        // post-action inspection stay silent.
+        return false;
     }
 
     private static String normalize(String value) {

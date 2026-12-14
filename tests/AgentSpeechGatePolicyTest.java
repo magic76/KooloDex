@@ -14,15 +14,15 @@ public final class AgentSpeechGatePolicyTest {
                         false, false, 1),
                 "NEED_USER question must be audible");
 
-        check(AgentSpeechGatePolicy.shouldWithhold(
+        check(!AgentSpeechGatePolicy.shouldWithhold(
                         true, true, "IN_PROGRESS", "tap_screen",
                         false, false, 1),
-                "in-progress mutation narration stays silent");
+                "in-progress questions and updates remain audible");
 
-        check(AgentSpeechGatePolicy.shouldWithhold(
+        check(!AgentSpeechGatePolicy.shouldWithhold(
                         true, true, "EVIDENCE_AVAILABLE", "inspect_ui",
                         false, false, 1),
-                "step evidence after mutation stays silent");
+                "step evidence after mutation remains audible so questions are not swallowed");
 
         check(!AgentSpeechGatePolicy.shouldWithhold(
                         true, true, "DONE", "tap_screen",

@@ -1710,6 +1710,19 @@ final class NativeGeminiLiveClient {
             }
             listener.onTranscript(
                     "Gemini", frame.outputText);
+            String visiblePrompt = frame.outputText.trim();
+            if (!visiblePrompt.isEmpty()
+                    && (visiblePrompt.contains("？")
+                            || visiblePrompt.contains("?")
+                            || AgentSpeechGatePolicy.isUserInputBoundary(
+                                    agentTaskCoordinator.active() == null
+                                            ? ""
+                                            : agentTaskCoordinator.active().lastTaskState))) {
+                String compact = visiblePrompt.length() > 42
+                        ? visiblePrompt.substring(0, 41) + "…"
+                        : visiblePrompt;
+                listener.onStatus("💬 " + compact);
+            }
         }
 
         if (frame.modelTurnPresent) {
