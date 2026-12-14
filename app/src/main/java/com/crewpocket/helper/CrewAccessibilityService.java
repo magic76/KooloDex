@@ -1094,7 +1094,7 @@ public class CrewAccessibilityService extends AccessibilityService {
                     }
                 });
                 synchronized (typeLock) {
-                    try { typeLock.wait(1500); } catch (Exception ignored) {}
+                    try { typeLock.wait(2500); } catch (Exception ignored) {}
                 }
                 // Never echo user-entered text back into the model/tool result.
                 responseJson = "{\"success\":" + typeSuccess[0]
@@ -1122,7 +1122,7 @@ public class CrewAccessibilityService extends AccessibilityService {
                     }
                 });
                 synchronized (commitLock) {
-                    try { commitLock.wait(1800); } catch (Exception ignored) {}
+                    try { commitLock.wait(3600); } catch (Exception ignored) {}
                 }
                 responseJson = commitResult[0];
             } else if (path.startsWith("/search_in_app")) {
@@ -2098,7 +2098,11 @@ public class CrewAccessibilityService extends AccessibilityService {
                 if (target != null) { target.recycle(); target = null; }
                 target = AccessibilityNodeRepository.findFocusedEditableNode(root);
             }
-            if (target == null) target = AccessibilityNodeRepository.findEditableNode(root);
+            boolean wasUnfocused = false;
+            if (target == null) {
+                target = AccessibilityNodeRepository.findEditableNode(root);
+                wasUnfocused = target != null;
+            }
             if (target == null) {
                 lastTextInputFailure = "NO_EDITABLE_TARGET";
                 return false;
@@ -2106,6 +2110,38 @@ public class CrewAccessibilityService extends AccessibilityService {
             if (SensitiveDataGuard.isHardBlockedInput(target)) {
                 lastTextInputFailure = "SENSITIVE_INPUT_BLOCKED";
                 return false;
+            }
+
+            // Apps like Apple Music expose a collapsed search bar on the browse
+            // tab that looks editable but cannot submit until physically clicked
+            // to open the active search screen.
+            if (wasUnfocused) {
+                try {
+                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    Thread.sleep(350L);
+                } catch (Exception ignored) {}
+                AccessibilityNodeInfo freshRoot = getRootInActiveWindow();
+                if (freshRoot != null) {
+                    AccessibilityNodeInfo freshTarget =
+                            freshRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                    if (freshTarget == null
+                            || !AccessibilityNodeRepository.isEditableCandidate(freshTarget)) {
+                        if (freshTarget != null) { freshTarget.recycle(); freshTarget = null; }
+                        freshTarget = AccessibilityNodeRepository.findFocusedEditableNode(freshRoot);
+                    }
+                    if (freshTarget == null) {
+                        freshTarget = AccessibilityNodeRepository.findEditableNode(freshRoot);
+                    }
+                    if (freshTarget != null) {
+                        target.recycle();
+                        target = freshTarget;
+                        root.recycle();
+                        root = freshRoot;
+                    } else {
+                        freshRoot.recycle();
+                    }
+                }
             }
 
             Rect inputBounds = new Rect();

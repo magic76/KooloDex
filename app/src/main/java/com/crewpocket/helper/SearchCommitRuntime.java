@@ -41,8 +41,25 @@ final class SearchCommitRuntime {
                 return result(false, "NONE", "FOCUSED_INPUT_IS_NOT_SEARCH");
             }
 
+            if (!searchInput.isFocused()) {
+                try {
+                    searchInput.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    searchInput.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    Thread.sleep(250L);
+                } catch (Exception ignored) {}
+            }
+
             if (performImeEnter(searchInput)) {
-                return dispatchedResult(service, beforeSurface, "ACTION_IME_ENTER");
+                JSONObject first = dispatchedResult(service, beforeSurface, "ACTION_IME_ENTER");
+                if (first.optBoolean("resultsObserved", false)) {
+                    return first;
+                }
+                // Some apps (e.g. Apple Music) accept ACTION_IME_ENTER without
+                // submitting unless the IME Search button itself is clicked.
+                if (clickImeCommitButton(service)) {
+                    return dispatchedResult(service, beforeSurface, "IME_ACTION_BUTTON_FALLBACK");
+                }
+                return first;
             }
         } finally {
             searchInput.recycle();
