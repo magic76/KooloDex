@@ -201,55 +201,57 @@ final class DirectLiveAgentExecutor {
         }
         notifyStatus("正在搜尋「" + query + "」…");
 
-        // Step 1: check if an editable search box is already visible; if not, tap a Search tab/button first.
+        // Step 1: scan ALL raw nodes (never capped at 20!) for an editable field or Search trigger.
         JSONObject nodesResp = runtime.get("/nodes");
-        List<SomElement> current = extractSomElements(nodesResp);
-        SomElement editBox = findEditable(current);
-        if (editBox == null) {
-            SomElement searchBtn = findSearchTrigger(current);
+        int[] editCenter = findRawEditableCenter(nodesResp);
+        if (editCenter == null) {
+            int[] searchBtn = findRawSearchTriggerCenter(nodesResp);
             if (searchBtn != null) {
-                runtime.post("/tap", new JSONObject()
-                        .put("x", searchBtn.centerX())
-                        .put("y", searchBtn.centerY()));
+                Log.i(TAG, "doAtomicSearch: tapping search trigger at " + searchBtn[0] + "," + searchBtn[1]);
+                runtime.post("/tap", new JSONObject().put("x", searchBtn[0]).put("y", searchBtn[1]));
                 sleepQuietly(550);
                 nodesResp = runtime.get("/nodes");
-                current = extractSomElements(nodesResp);
-                editBox = findEditable(current);
-                if (editBox == null) {
-                    // Some apps (e.g. Apple Music) need a second tap on the search bar inside Search tab.
-                    SomElement innerSearch = findSearchTrigger(current);
-                    if (innerSearch != null) {
-                        runtime.post("/tap", new JSONObject()
-                                .put("x", innerSearch.centerX())
-                                .put("y", innerSearch.centerY()));
+                editCenter = findRawEditableCenter(nodesResp);
+                if (editCenter == null) {
+                    // Apps like Apple Music have a Search tab first, then a collapsed search bar at the top.
+                    int[] innerBar = findRawTopSearchBarCenter(nodesResp);
+                    if (innerBar != null) {
+                        Log.i(TAG, "doAtomicSearch: tapping inner search bar at " + innerBar[0] + "," + innerBar[1]);
+                        runtime.post("/tap", new JSONObject().put("x", innerBar[0]).put("y", innerBar[1]));
                         sleepQuietly(450);
+                        nodesResp = runtime.get("/nodes");
+                        editCenter = findRawEditableCenter(nodesResp);
                     }
                 }
             }
-        } else {
-            // Focus the edit box first if needed
-            runtime.post("/tap", new JSONObject()
-                    .put("x", editBox.centerX())
-                    .put("y", editBox.centerY()));
-            sleepQuietly(250);
+        }
+        if (editCenter != null) {
+            Log.i(TAG, "doAtomicSearch: focusing edit box at " + editCenter[0] + "," + editCenter[1]);
+            runtime.post("/tap", new JSONObject().put("x", editCenter[0]).put("y", editCenter[1]));
+            sleepQuietly(300);
         }
 
         // Step 2: type query
         JSONObject typeResp = runtime.post("/type", new JSONObject().put("text", query));
+        Log.i(TAG, "doAtomicSearch: /type ok=" + typeResp.optBoolean("success", false)
+                + " err=" + typeResp.optString("error", ""));
         if (!typeResp.optBoolean("success", false)) {
-            JSONObject out = captureAndAnnotate(false,
-                    "Could not find active search input to type: "
-                            + typeResp.optString("error", "no_editable_field"));
-            return out;
+            return captureAndAnnotate(false,
+                    "SEARCH_FAILED: could not type into search box ("
+                            + typeResp.optString("error", "no_editable_field")
+                            + "). Look at the screenshot and tap the search bar manually first.");
         }
         sleepQuietly(300);
 
         // Step 3: commit search
-        runtime.post("/commit_search", new JSONObject());
+        JSONObject commitResp = runtime.post("/commit_search", new JSONObject());
+        Log.i(TAG, "doAtomicSearch: /commit_search ok=" + commitResp.optBoolean("success", false));
         sleepQuietly(1050);
 
         // Step 4: capture fresh Set-of-Mark screenshot of results
-        return captureAndAnnotate(true, "searched_" + query);
+        boolean commitOk = commitResp.optBoolean("success", false);
+        return captureAndAnnotate(commitOk,
+                commitOk ? ("searched_" + query) : ("typed_but_commit_unconfirmed_" + query));
     }
 
     private JSONObject doTap(JSONObject args) throws Exception {
@@ -416,6 +418,11 @@ final class DirectLiveAgentExecutor {
         if (note != null && !note.isEmpty()) {
             out.put("note", note);
         }
+        Log.i(TAG, "DirectAgent result: ok=" + ok + " app=" + pkg
+                + " audio=" + out.optBoolean("audioPlaying", false)
+                + " items=" + compactList.length()
+                + " visual=" + visualSent
+                + " note=" + (note == null ? "" : note));
         return out;
     }
 
@@ -484,22 +491,86 @@ final class DirectLiveAgentExecutor {
         return result;
     }
 
-    private static SomElement findEditable(List<SomElement> elements) {
-        for (SomElement el : elements) {
-            if (el.editable) return el;
+    private static int[] findRawEditableCenter(JSONObject nodesResp) {
+        if (nodesResp == null) return null;
+        JSONArray nodes = nodesResp.optJSONArray("nodes");
+        if (nodes == null) return null;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            boolean editable = n.optBoolean("editable", false);
+            String cls = n.optString("class", "");
+            if (!editable && !cls.contains("EditText")) continue;
+            int[] c = validBoundsCenter(n);
+            if (c != null) return c;
         }
         return null;
     }
 
-    private static SomElement findSearchTrigger(List<SomElement> elements) {
-        for (SomElement el : elements) {
-            String low = el.label.toLowerCase(Locale.ROOT);
+    private static int[] findRawSearchTriggerCenter(JSONObject nodesResp) {
+        if (nodesResp == null) return null;
+        JSONArray nodes = nodesResp.optJSONArray("nodes");
+        if (nodes == null) return null;
+        int[] fallback = null;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            String text = n.optString("text", "").trim();
+            String desc = n.optString("desc", "").trim();
+            String label = !text.isEmpty() ? text : desc;
+            if (label.isEmpty()) continue;
+            String low = label.toLowerCase(Locale.ROOT);
+            if (low.contains("搜尋結果") || low.contains("清除") || low.contains("熱門搜尋")) {
+                continue;
+            }
+            int[] c = validBoundsCenter(n);
+            if (c == null) continue;
             if (low.equals("搜尋") || low.equals("search")
-                    || low.contains("搜尋") || low.contains("search")) {
-                return el;
+                    || low.contains("藝人、歌曲") || low.contains("artists, songs")) {
+                return c;
+            }
+            if (fallback == null && (low.startsWith("搜尋") || low.startsWith("search"))) {
+                fallback = c;
+            }
+        }
+        return fallback;
+    }
+
+    private static int[] findRawTopSearchBarCenter(JSONObject nodesResp) {
+        if (nodesResp == null) return null;
+        JSONArray nodes = nodesResp.optJSONArray("nodes");
+        if (nodes == null) return null;
+        int sh = Math.max(1, nodesResp.optInt("screenHeight", 2400));
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            String text = n.optString("text", "").trim();
+            String desc = n.optString("desc", "").trim();
+            String label = !text.isEmpty() ? text : desc;
+            if (label.isEmpty()) continue;
+            String low = label.toLowerCase(Locale.ROOT);
+            int[] c = validBoundsCenter(n);
+            if (c == null || c[1] > sh * 0.35) continue;
+            if (low.contains("搜尋") || low.contains("search")
+                    || low.contains("藝人") || low.contains("歌曲")
+                    || low.contains("apple music")) {
+                return c;
             }
         }
         return null;
+    }
+
+    private static int[] validBoundsCenter(JSONObject node) {
+        JSONObject b = node.optJSONObject("bounds");
+        if (b == null) return null;
+        int left = b.optInt("left", 0);
+        int top = b.optInt("top", 0);
+        int right = b.optInt("right", 0);
+        int bottom = b.optInt("bottom", 0);
+        if (right - left < 16 || bottom - top < 16 || right <= 0 || bottom <= 0) {
+            return null;
+        }
+        return new int[]{(left + right) / 2, (top + bottom) / 2};
     }
 
     private static SomElement findByLabel(List<SomElement> elements, String target) {
