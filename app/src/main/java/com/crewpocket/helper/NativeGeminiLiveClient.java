@@ -62,6 +62,7 @@ final class NativeGeminiLiveClient {
     private final DelegatedSendLease delegatedSendLease =
             new DelegatedSendLease();
     private final PhoneRuntimeExecutor phoneRuntimeExecutor;
+    private final DirectLiveAgentExecutor directLiveAgentExecutor;
     private final QuickIntentRouter quickIntentRouter;
     private final RuntimeToolExecutor runtimeToolExecutor;
     private final LiveAudioController liveAudioController;
@@ -299,6 +300,15 @@ final class NativeGeminiLiveClient {
                 this.contextPayloadAudit);
         this.phoneRuntimeExecutor = new PhoneRuntimeExecutor(
                 this.appContext, this.visionController);
+        this.directLiveAgentExecutor = new DirectLiveAgentExecutor(
+                this.appContext,
+                this.phoneRuntimeExecutor,
+                this.visionController,
+                new DirectLiveAgentExecutor.StatusCallback() {
+                    @Override public void onStatus(String message) {
+                        listener.onStatus(message);
+                    }
+                });
         this.quickIntentRouter = new QuickIntentRouter(this.appContext);
         this.runtimeToolExecutor = new RuntimeToolExecutor(
                 this.appContext,
@@ -1829,11 +1839,8 @@ final class NativeGeminiLiveClient {
                 "", "phone_action", "OPEN_APP", "RECOVERY_ONCE");
         markPendingInternalDirectiveTurn(userIntentGeneration);
         boolean sent = sendInternalAgentDirective(
-                "【Runtime 同一指令工具續接】上一句使用者已明確要求開啟一個 App，"
-                        + "但本次回應在沒有任何手機工具呼叫的情況下就結束了。"
-                        + "現在不要口頭宣稱已開啟、不要 TAP 舊畫面；"
-                        + "請直接呼叫 phone_action(action=OPEN_APP, target=剛才使用者指定的 App 名稱)。"
-                        + "如無法辨識名稱就簡短詢問，不要猜測。");
+                "上一句使用者要求開啟一個 App，但還沒有呼叫工具。"
+                        + "請直接呼叫 screen_action(action=\"open_app\", target=\"使用者說的 App 名稱\")。");
         if (!sent) {
             CrewDebugTrace.record("RECOVERY_FAILED", userIntentGeneration,
                     "", "phone_action", "OPEN_APP", "SOCKET_CLOSED");
@@ -2405,7 +2412,7 @@ final class NativeGeminiLiveClient {
         setup.put("inputAudioTranscription", inputAudioTranscription);
         setup.put("outputAudioTranscription", new JSONObject());
         JSONArray modelTools =
-                LiveToolCatalog.build();
+                LiveToolCatalog.buildDirect();
         if (model.usesThinking()) {
             for (int i = 0; i < modelTools.length(); i++) {
                 JSONObject declaration = modelTools.optJSONObject(i);
@@ -2433,8 +2440,7 @@ final class NativeGeminiLiveClient {
         String customPrompt = this.customPrompt;
         String personality =
                 "Speaking personality: " + personalityInstruction();
-        String baseInstruction = LivePrompt.CORE + "\n" + LivePrompt.NATURAL_VOICE
-                + "\n" + personality;
+        String baseInstruction = LivePrompt.DIRECT_CORE + "\n" + personality;
         String sessionContext = SessionContextSnapshot.systemInstruction(
                 appContext,
                 currentForegroundPackageName());
@@ -2613,12 +2619,36 @@ final class NativeGeminiLiveClient {
         return out;
     }
 
+    private void sendDirectToolResponse(String id, String name, JSONObject result) {
+        try {
+            JSONArray responses = toolCallDispatcher.expandResponses(
+                    id, name, result == null ? new JSONObject() : result);
+            String payload = new JSONObject()
+                    .put("toolResponse", new JSONObject()
+                            .put("functionResponses", responses))
+                    .toString();
+            if (liveConnection.isAvailable() && liveConnection.send(payload)) {
+                LivePipelineDiagnostic.onToolResponse();
+            } else {
+                Log.w(TAG, "Direct tool response socket unavailable: " + name);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Direct tool response failed: " + name, e);
+        }
+    }
+
     private void executeSingleTool(final JSONObject call) {
         LivePipelineDiagnostic.onExecution();
         final String id = call.optString("id", "tool_" + System.nanoTime());
         final String requestedName = call.optString("name", "unknown");
         final JSONObject requestedArgs = call.optJSONObject("args") == null
                 ? new JSONObject() : call.optJSONObject("args");
+        if (DirectLiveAgentExecutor.handlesTool(requestedName)) {
+            Log.i(TAG, "DirectAgent exec: " + requestedName + " args=" + requestedArgs);
+            JSONObject directResult = directLiveAgentExecutor.execute(requestedName, requestedArgs);
+            sendDirectToolResponse(id, requestedName, directResult);
+            return;
+        }
         MediaFlowDiagnostic.modelTool(
                 "RECEIVED",
                 requestedName,
