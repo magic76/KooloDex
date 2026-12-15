@@ -192,6 +192,9 @@ final class DirectLiveAgentExecutor {
             } else {
                 res = errorJson("Unsupported tool: " + toolName);
             }
+        } catch (java.net.ConnectException ce) {
+            Log.w(TAG, "Accessibility bridge offline (127.0.0.1:8766) for " + toolName);
+            res = errorJson("ACCESSIBILITY_OFF: 螢幕操作（無障礙服務）未開啟或剛重啟，請提醒使用者到 Crew Helper 首頁重新開啟「螢幕操作」。");
         } catch (Exception e) {
             Log.w(TAG, "Direct tool failed: " + toolName, e);
             res = errorJson(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());

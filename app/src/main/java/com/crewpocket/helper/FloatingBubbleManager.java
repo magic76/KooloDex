@@ -1669,6 +1669,10 @@ public class FloatingBubbleManager {
 
                         @Override
                         public boolean onTouch(View v, MotionEvent event) {
+                            if (bubbleView == null || bubbleContainer == null || bubbleParams == null) {
+                                dismissBubbleRemoveTarget();
+                                return false;
+                            }
                             int screenWidth = windowManager.getDefaultDisplay().getWidth();
                             int screenHeight = windowManager.getDefaultDisplay().getHeight();
                             int topLimit = getStatusBarHeight() + dp(4);
