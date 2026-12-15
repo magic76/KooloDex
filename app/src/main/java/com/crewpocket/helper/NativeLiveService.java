@@ -1160,7 +1160,9 @@ public class NativeLiveService extends Service {
             }
         } catch (Exception ignored) {}
 
-        FloatingBubbleManager.getInstance(this).updateNativeLiveStatus("正在連線 Gemini Live", true);
+        FloatingBubbleManager bubbleManager = FloatingBubbleManager.getInstance(this);
+        bubbleManager.showBubble();
+        bubbleManager.updateNativeLiveStatus("正在連線 Gemini Live", true);
         // Give sherpa KWS a short deterministic release window before Live opens the microphone.
         Runnable openClient = () -> {
             if (generation == callGeneration && active && !stopRequested) startLiveClient();
