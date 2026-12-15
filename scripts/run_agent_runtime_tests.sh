@@ -328,6 +328,7 @@ java -cp "$OUT" com.crewpocket.helper.SecretMigrationPolicyTest
 # The retired coach must not have a live bridge, UI, or event producer.
 if grep -nE 'HelperCoachBridge|HelperCoachRegistryStore|recordCoachResponseObservation|addPocketCoachSettings|addCoachRegistrySection|isHelperCoachEnabled' \
     "$SRC/NativeGeminiLiveClient.java" "$SRC/CrewAccessibilityService.java" \
+    "$SRC/MainActivity.java" "$SRC/AppConfig.java"; then
   echo "Retired Pocket Coach implementation is still wired into production" >&2
   exit 1
 fi

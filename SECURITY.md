@@ -1,6 +1,6 @@
 # Security
 
-Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/magic76/crew-helper/security/advisories/new) if enabled. If that is unavailable, contact the maintainer through GitHub without posting the vulnerability or sensitive evidence in a public issue. Do not disclose credentials or other users' information.
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/magic76/KooloDex/security/advisories/new) if enabled. If that is unavailable, contact the maintainer through GitHub without posting the vulnerability or sensitive evidence in a public issue. Do not disclose credentials or other users' information.
 
 Include affected version, reproduction steps, expected and actual behavior, and a redacted trace if useful. Test on accounts and devices you control.
 

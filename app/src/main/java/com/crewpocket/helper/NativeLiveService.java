@@ -620,7 +620,7 @@ public class NativeLiveService extends Service {
         if (!alwaysOnEnabled) return;
         if (!ensureMicrophonePermission()) {
             setWakeBlock("PERMISSION", "RECORD_AUDIO missing");
-            updateForegroundNotification("缺少麥克風權限，請開啟 Crew Helper");
+            updateForegroundNotification("缺少麥克風權限，請開啟 KooloDex");
             return;
         }
         restartWakeInternal("notification restart", true);
@@ -741,7 +741,7 @@ public class NativeLiveService extends Service {
         }
         if (startServiceAction(context, ACTION_START, true)) return true;
         manualStartPending = false;
-        manager.updateNativeLiveStatus("無法啟動語音通話，請在 Crew Helper 重試", false);
+        manager.updateNativeLiveStatus("無法啟動語音通話，請在 KooloDex 重試", false);
         notifyRuntimeStateChanged();
         return false;
     }
@@ -1040,7 +1040,7 @@ public class NativeLiveService extends Service {
             try {
                 ensureForeground("正在啟動 Gemini Live");
             } catch (SecurityException | IllegalStateException error) {
-                stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+                stopRuntime("無法啟動語音通話，請確認麥克風權限並在 KooloDex 重試");
                 return START_NOT_STICKY;
             }
             enterActive("service_action");
@@ -1149,7 +1149,7 @@ public class NativeLiveService extends Service {
         try {
             ensureForeground("Gemini Live 使用中");
         } catch (SecurityException | IllegalStateException error) {
-            stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+            stopRuntime("無法啟動語音通話，請確認麥克風權限並在 KooloDex 重試");
             return;
         }
 
@@ -1310,7 +1310,7 @@ public class NativeLiveService extends Service {
             setWakeBlock("SETUP", message);
             visualHandler.removeCallbacks(wakeHealthRunnable);
             visualHandler.removeCallbacks(wakeSlowProbeRunnable);
-            updateForegroundNotification("喚醒引擎設定異常，請開啟 Crew Helper 查看診斷");
+            updateForegroundNotification("喚醒引擎設定異常，請開啟 KooloDex 查看診斷");
             return;
         }
 
@@ -1652,7 +1652,7 @@ public class NativeLiveService extends Service {
             foregroundCamera = true;
             return true;
         } catch (SecurityException | IllegalStateException error) {
-            updateStatus("無法使用相機，請在 Crew Helper 前景重試", true);
+            updateStatus("無法使用相機，請在 KooloDex 前景重試", true);
             return false;
         }
     }
@@ -1677,7 +1677,7 @@ public class NativeLiveService extends Service {
 
         Notification.Builder builder = new Notification.Builder(this)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle(active ? "Crew Helper · Gemini Live" : "Crew Helper · 全天待命")
+                .setContentTitle(active ? "KooloDex · Gemini Live" : "KooloDex · 全天待命")
                 .setContentText(text)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
@@ -1740,7 +1740,7 @@ public class NativeLiveService extends Service {
         try {
             Class<?> cls = Class.forName("android.app.NotificationChannel");
             Object channel = cls.getConstructor(String.class, CharSequence.class, int.class)
-                    .newInstance(CHANNEL_ID, "Crew Helper Always-On", NotificationManager.IMPORTANCE_LOW);
+                    .newInstance(CHANNEL_ID, "KooloDex Always-On", NotificationManager.IMPORTANCE_LOW);
             NotificationManager.class.getMethod("createNotificationChannel", cls)
                     .invoke((NotificationManager) getSystemService(NOTIFICATION_SERVICE), channel);
         } catch (Exception ignored) {}
