@@ -7,7 +7,11 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
@@ -26,6 +30,86 @@ import java.util.Locale;
 final class DirectLiveAgentExecutor {
     private static final String TAG = "CrewDirectAgent";
     private static final int MAX_SOM_ELEMENTS = 40;
+    private static final int MAX_TRACE_ENTRIES = 24;
+
+    private static final Object TRACE_LOCK = new Object();
+    private static final Deque<String> RECENT_TRACES = new ArrayDeque<>();
+    private static int totalCalls = 0;
+    private static int totalOk = 0;
+    private static long totalDurationMs = 0L;
+
+    static void clearTrace() {
+        synchronized (TRACE_LOCK) {
+            RECENT_TRACES.clear();
+            totalCalls = 0;
+            totalOk = 0;
+            totalDurationMs = 0L;
+        }
+    }
+
+    static String buildReport() {
+        synchronized (TRACE_LOCK) {
+            StringBuilder out = new StringBuilder();
+            out.append("Direct Agent (Plan A · Gemini 4 Live)\n");
+            if (totalCalls == 0) {
+                out.append("No direct tool calls in this process yet.");
+                return out.toString();
+            }
+            long avgMs = totalDurationMs / Math.max(1, totalCalls);
+            int pct = (totalOk * 100) / Math.max(1, totalCalls);
+            out.append("Calls: ").append(totalCalls)
+                    .append(" · OK: ").append(totalOk).append(" (").append(pct).append("%)")
+                    .append(" · Avg: ").append(avgMs).append(" ms\n\n")
+                    .append("Recent actions (latest ").append(RECENT_TRACES.size()).append("):\n");
+            for (String line : RECENT_TRACES) {
+                out.append(line).append('\n');
+            }
+            return out.toString().trim();
+        }
+    }
+
+    private static void recordTrace(
+            String toolName,
+            JSONObject args,
+            JSONObject result,
+            long elapsedMs) {
+        String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+        String sub = "";
+        if ("quick_action".equals(toolName)) {
+            sub = args.optString("kind", "");
+        } else if ("screen_action".equals(toolName)) {
+            sub = args.optString("action", "");
+            int id = args.optInt("id", -1);
+            if (id > 0) sub += " #" + id;
+        }
+        boolean ok = result != null && result.optBoolean("ok", false);
+        boolean audio = result != null && result.optBoolean("audioPlaying", false);
+        String app = result == null ? "" : result.optString("app", "");
+        String note = result == null ? "" : result.optString("note", "");
+        StringBuilder line = new StringBuilder();
+        line.append(time).append("  ")
+                .append(toolName);
+        if (!sub.isEmpty()) line.append("(").append(sub).append(")");
+        line.append(" · ").append(ok ? "OK" : "FAIL")
+                .append(" · ").append(elapsedMs).append("ms");
+        if (!app.isEmpty()) {
+            int dot = app.lastIndexOf('.');
+            line.append(" · ").append(dot >= 0 ? app.substring(dot + 1) : app);
+        }
+        if (audio) line.append(" · ♫");
+        if (!ok && !note.isEmpty()) {
+            line.append(" · ").append(truncate(note, 40));
+        }
+        synchronized (TRACE_LOCK) {
+            totalCalls++;
+            if (ok) totalOk++;
+            totalDurationMs += Math.max(0L, elapsedMs);
+            if (RECENT_TRACES.size() >= MAX_TRACE_ENTRIES) {
+                RECENT_TRACES.removeFirst();
+            }
+            RECENT_TRACES.addLast(line.toString());
+        }
+    }
 
     interface StatusCallback {
         void onStatus(String message);
@@ -95,22 +179,25 @@ final class DirectLiveAgentExecutor {
 
     JSONObject execute(String toolName, JSONObject args) {
         JSONObject safeArgs = args != null ? args : new JSONObject();
+        long start = System.currentTimeMillis();
+        JSONObject res;
         try {
             if ("quick_action".equals(toolName)) {
-                return executeQuickAction(safeArgs);
-            }
-            if ("see_screen".equals(toolName)) {
+                res = executeQuickAction(safeArgs);
+            } else if ("see_screen".equals(toolName)) {
                 notifyStatus("正在看畫面…");
-                return captureAndAnnotate(true, "screen_captured");
+                res = captureAndAnnotate(true, "screen_captured");
+            } else if ("screen_action".equals(toolName)) {
+                res = executeScreenAction(safeArgs);
+            } else {
+                res = errorJson("Unsupported tool: " + toolName);
             }
-            if ("screen_action".equals(toolName)) {
-                return executeScreenAction(safeArgs);
-            }
-            return errorJson("Unsupported tool: " + toolName);
         } catch (Exception e) {
             Log.w(TAG, "Direct tool failed: " + toolName, e);
-            return errorJson(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            res = errorJson(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
         }
+        recordTrace(toolName, safeArgs, res, System.currentTimeMillis() - start);
+        return res;
     }
 
     private JSONObject executeQuickAction(JSONObject args) throws Exception {

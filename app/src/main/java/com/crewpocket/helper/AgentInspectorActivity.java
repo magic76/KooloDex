@@ -18,7 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Developer-facing, sanitized view of Crew Experience and runtime traces. */
+/** Developer-facing, sanitized view of Plan A Direct Live diagnostics. */
 public class AgentInspectorActivity extends Activity {
     private TextView reportView;
     private boolean recentTasksMode;
@@ -55,7 +55,7 @@ public class AgentInspectorActivity extends Activity {
         titleCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView title = new TextView(this);
-        title.setText("Crew Experience");
+        title.setText("Agent Diagnostics");
         title.setTextSize(22);
         title.setTextColor(CrewTheme.TEXT_PRIMARY);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -64,8 +64,8 @@ public class AgentInspectorActivity extends Activity {
         TextView subtitle = new TextView(this);
         subtitle.setText(I18n.get(
                 this,
-                "從真正的修正與重複成功路徑中學習 · Developer diagnostics",
-                "Learns from proven recovery and repeated successful patterns · Developer diagnostics"));
+                "Direct Live 執行紀錄與連線效能 · Developer diagnostics",
+                "Direct Live execution trace & latency · Developer diagnostics"));
         subtitle.setTextSize(11);
         subtitle.setTextColor(CrewTheme.TEXT_SECONDARY);
         subtitle.setPadding(0, dp(2), 0, 0);
@@ -82,19 +82,11 @@ public class AgentInspectorActivity extends Activity {
         TextView privacy = new TextView(this);
         privacy.setText(I18n.get(
                 this,
-                "Crew 只會在 Runtime 有足夠證據時學習：失敗後修正成功會立即進入 Experience Review；一般成功路徑需重複出現才會進入模型。"
-                        + "Rule identity 由 Runtime evidence 決定，模型只負責把已驗證的 evidence 壓成 Lesson。"
-                        + "App Action Memory 則保存使用者明確教過的 UI 結構映射，與 Experience 分開。"
-                        + "一般診斷不保存對話、訊息、搜尋值、密碼、OTP、付款資料、工具參數、API Key 或模型原始回答。"
-                        + "手動開啟語音診斷後，只在記憶體顯示最新一句辨識文字（可能包含隱私）；關閉就清除，不寫入磁碟。",
-                "Crew learns only when Runtime has sufficient evidence: proven recovery is reviewed immediately, while normal successful paths must repeat before model review. "
-                        + "Rule identity comes from Runtime evidence; the model only compresses qualified evidence into a lesson. "
-                        + "App Action Memory separately stores structural UI mappings explicitly taught by the user. "
-                        + "Normal diagnostics never store conversations, message text, search values, passwords, OTPs, payment data, tool arguments, API keys, or raw model replies. "
-                        + "Opt-in Voice Debug shows the latest raw transcription in RAM (possibly private); turning it off clears it without persisting speech."));
+                "只記錄本進程的去識別化工具名稱、耗時與連線延遲；不保存對話、搜尋內容、密碼或 API Key。",
+                "Records only sanitized tool names, durations, and connection latency in RAM; never stores conversations, queries, credentials, or API keys."));
         privacy.setTextSize(11);
         privacy.setTextColor(CrewTheme.TEXT_SECONDARY);
-        privacy.setPadding(0, dp(14), 0, dp(10));
+        privacy.setPadding(0, dp(10), 0, dp(10));
         root.addView(privacy);
 
         ScrollView scroll = new ScrollView(this);
@@ -152,7 +144,7 @@ public class AgentInspectorActivity extends Activity {
         updateVoiceDebugLabel(voiceDebug);
         LinearLayout.LayoutParams voiceDebugLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        voiceDebugLp.setMargins(dp(3), dp(10), dp(3), 0);
+        voiceDebugLp.setMargins(dp(3), dp(8), dp(3), 0);
         voiceDebug.setOnClickListener(v -> {
             VoiceDebugTrace.setEnabled(
                     AgentInspectorActivity.this,
@@ -162,35 +154,9 @@ public class AgentInspectorActivity extends Activity {
         });
         root.addView(voiceDebug, voiceDebugLp);
 
-        Button memoryDashboard = smallButton(I18n.get(
-                this,
-                "開啟 Memory Dashboard",
-                "Open Memory Dashboard"));
-        LinearLayout.LayoutParams memoryDashboardLp =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(44));
-        memoryDashboardLp.setMargins(dp(3), dp(12), dp(3), 0);
-        memoryDashboard.setOnClickListener(v -> startActivity(
-                new Intent(
-                        AgentInspectorActivity.this,
-                        RefinedMemoryDashboardActivity.class)));
-        root.addView(memoryDashboard, memoryDashboardLp);
-
-        Button testModel = smallButton(I18n.get(
-                this,
-                "測試 Experience Model",
-                "Test Experience model"));
-        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(44));
-        testLp.setMargins(dp(3), dp(12), dp(3), 0);
-        testModel.setOnClickListener(v -> runModelDiagnostic(testModel));
-        root.addView(testModel, testLp);
-
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(8), 0, 0);
+        actions.setPadding(0, dp(10), 0, 0);
 
         Button refresh = smallButton(I18n.get(this, "重新整理", "Refresh"));
         refresh.setOnClickListener(v -> refreshReport());
@@ -201,18 +167,14 @@ public class AgentInspectorActivity extends Activity {
         Button clear = smallButton(I18n.get(this, "清除診斷", "Clear diagnostics"));
         clear.setTextColor(Color.parseColor("#FDA4AF"));
         clear.setOnClickListener(v -> {
-            AgentInspectorStore.clear(AgentInspectorActivity.this);
+            DirectLiveAgentExecutor.clearTrace();
             if (CrewDebugTrace.enabled()) CrewDebugTrace.startSession();
             CrewDebugShareProvider.targetFile(this).delete();
-            ReflectionHistoryStore.clear(AgentInspectorActivity.this);
             VoiceDebugTrace.clear();
             refreshReport();
             Toast.makeText(
                     AgentInspectorActivity.this,
-                    I18n.get(
-                            AgentInspectorActivity.this,
-                            "Runtime 與 Experience Model 診斷已清除；學習中的 Experience、App Action Memory 與已學 Lesson 不會刪除",
-                            "Runtime and Experience model diagnostics cleared; accumulated experience, App Action Memory, and learned lessons were kept"),
+                    I18n.get(AgentInspectorActivity.this, "診斷紀錄已清除", "Diagnostics cleared"),
                     Toast.LENGTH_SHORT).show();
         });
 
@@ -304,19 +266,13 @@ public class AgentInspectorActivity extends Activity {
                 + "\nLast Live setup requested (current process): "
                 + LiveModelSelection.lastRequestedSetupSummary()
                 + "\n\n────────────────────\n\n"
-                + VoiceDebugTrace.report(this)
+                + DirectLiveAgentExecutor.buildReport()
                 + "\n\n────────────────────\n\n"
-                + ReflectionLessonStore.buildReport(this)
+                + LivePipelineDiagnostic.report()
                 + "\n\n────────────────────\n\n"
-                + ExperienceEvidenceStore.buildReport(this)
+                + PerformanceMetrics.buildReport()
                 + "\n\n────────────────────\n\n"
-                + ReflectionHistoryStore.buildReport(this)
-                + "\n\n────────────────────\n\n"
-                + ReflectionLearningStats.buildReport(this)
-                + "\n\n────────────────────\n\n"
-                + LearnedUiMappingStore.buildActionMemoryReport(this)
-                + "\n\n────────────────────\n\n"
-                + AgentInspectorStore.buildReport(this);
+                + VoiceDebugTrace.report(this);
     }
 
     private void renderRecentTasks() {
@@ -367,77 +323,16 @@ public class AgentInspectorActivity extends Activity {
                 ? AgentInspectorStore.buildRecentTaskSummary(this) : buildFullReport());
     }
 
-    private void runModelDiagnostic(Button button) {
-        if (button == null || !button.isEnabled()) return;
-        final String idleLabel = I18n.get(
-                this,
-                "測試 Experience Model",
-                "Test Experience model");
-        button.setEnabled(false);
-        button.setText(I18n.get(this, "測試中…", "Testing…"));
-
-        final Context appContext = getApplicationContext();
-        new Thread(() -> {
-            GeminiTaskReflector.DiagnosticResult result;
-            try {
-                String apiKey = AppConfig.getGeminiApiKey(appContext);
-                result = new GeminiTaskReflector(apiKey).diagnose();
-            } catch (Exception error) {
-                result = new GeminiTaskReflector.DiagnosticResult(
-                        false,
-                        "LOCAL_ERROR",
-                        GeminiTaskReflector.MODEL,
-                        GeminiTaskReflector.safeFailureCode(error),
-                        false,
-                        0L);
-            }
-
-            final GeminiTaskReflector.DiagnosticResult diagnostic = result;
-            ReflectionHistoryStore.recordDiagnostic(appContext, diagnostic);
-
-            runOnUiThread(() -> {
-                button.setEnabled(true);
-                button.setText(idleLabel);
-                refreshReport();
-
-                String message;
-                if (diagnostic.success) {
-                    message = I18n.get(
-                            AgentInspectorActivity.this,
-                            "模型測試成功：",
-                            "Model test succeeded: ")
-                            + diagnostic.selectedModel;
-                    if (diagnostic.fallbackUsed) {
-                        message += I18n.get(
-                                AgentInspectorActivity.this,
-                                "（使用 fallback）",
-                                " (fallback used)");
-                    }
-                } else {
-                    message = I18n.get(
-                            AgentInspectorActivity.this,
-                            "模型測試失敗：",
-                            "Model test failed: ")
-                            + diagnostic.selectedStatus;
-                }
-                Toast.makeText(
-                        AgentInspectorActivity.this,
-                        message,
-                        Toast.LENGTH_LONG).show();
-            });
-        }, "CrewExperienceDiagnostic").start();
-    }
-
     private void copyReport() {
         String report = buildFullReport();
         ClipboardManager clipboard =
                 (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboard != null) {
             clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Crew Helper Experience Report", report));
+                    ClipData.newPlainText("Crew Helper Diagnostics", report));
             Toast.makeText(
                     this,
-                    I18n.get(this, "Experience 報告已複製", "Experience report copied"),
+                    I18n.get(this, "診斷報告已複製", "Diagnostics copied"),
                     Toast.LENGTH_SHORT).show();
         }
     }

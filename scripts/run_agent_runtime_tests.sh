@@ -88,10 +88,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/UserRetryAfterUnconfirmedOutcomePolicy.java" \
   "$SRC/InspectorTaskState.java" \
   "$SRC/InspectorTraceScope.java" \
-  "$SRC/ReflectionLearningPolicy.java" \
-  "$SRC/ReflectionRuleEvidence.java" \
-  "$SRC/ExperienceTriggerPolicy.java" \
-  "$SRC/ExperiencePolicyEpoch.java" \
   "$SRC/ActiveNoiseAdmissionGate.java" \
   "$SRC/PlaybackTailMicPolicy.java" \
   "$SRC/AppSemanticConcept.java" \
@@ -105,7 +101,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/ModelScreenPriorityPolicy.java" \
   "$SRC/InformationAnswerFastPathPolicy.java" \
   "$SRC/AppPlaybookRelevance.java" \
-  "$SRC/GoldenPathPolicy.java" \
   "$SRC/TrustScorePolicy.java" \
   "$SRC/VoiceCommandQualityPolicy.java" \
   "$SRC/ActionSafetyPolicy.java" \
@@ -193,10 +188,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/UserRetryAfterUnconfirmedOutcomePolicyTest.java" \
   "$ROOT/tests/InspectorTaskStateTest.java" \
   "$ROOT/tests/InspectorTraceScopeTest.java" \
-  "$ROOT/tests/ReflectionLearningPolicyTest.java" \
-  "$ROOT/tests/ReflectionRuleEvidenceTest.java" \
-  "$ROOT/tests/ExperienceTriggerPolicyTest.java" \
-  "$ROOT/tests/ExperiencePolicyEpochTest.java" \
   "$ROOT/tests/ActiveNoiseAdmissionGateTest.java" \
   "$ROOT/tests/PlaybackTailMicPolicyTest.java" \
   "$ROOT/tests/TextEntryGoalGuardTest.java" \
@@ -210,7 +201,6 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/ModelScreenPriorityPolicyTest.java" \
   "$ROOT/tests/InformationAnswerFastPathPolicyTest.java" \
   "$ROOT/tests/AppPlaybookRelevanceTest.java" \
-  "$ROOT/tests/GoldenPathPolicyTest.java" \
   "$ROOT/tests/TrustScorePolicyTest.java" \
   "$ROOT/tests/VoiceCommandQualityPolicyTest.java" \
   "$ROOT/tests/VoiceExecutionPolicyTest.java" \
@@ -298,10 +288,6 @@ java -cp "$OUT" com.crewpocket.helper.GoalIntentKeyTest
 java -cp "$OUT" com.crewpocket.helper.UserRetryAfterUnconfirmedOutcomePolicyTest
 java -cp "$OUT" com.crewpocket.helper.InspectorTaskStateTest
 java -cp "$OUT" com.crewpocket.helper.InspectorTraceScopeTest
-java -cp "$OUT" com.crewpocket.helper.ReflectionLearningPolicyTest
-java -cp "$OUT" com.crewpocket.helper.ReflectionRuleEvidenceTest
-java -cp "$OUT" com.crewpocket.helper.ExperienceTriggerPolicyTest
-java -cp "$OUT" com.crewpocket.helper.ExperiencePolicyEpochTest
 java -cp "$OUT" com.crewpocket.helper.ActiveNoiseAdmissionGateTest
 java -cp "$OUT" com.crewpocket.helper.PlaybackTailMicPolicyTest
 java -cp "$OUT" com.crewpocket.helper.TextEntryGoalGuardTest
@@ -315,7 +301,6 @@ java -cp "$OUT" com.crewpocket.helper.LivePromptTest
 java -cp "$OUT" com.crewpocket.helper.ModelScreenPriorityPolicyTest
 java -cp "$OUT" com.crewpocket.helper.InformationAnswerFastPathPolicyTest
 java -cp "$OUT" com.crewpocket.helper.AppPlaybookRelevanceTest
-java -cp "$OUT" com.crewpocket.helper.GoldenPathPolicyTest
 java -cp "$OUT" com.crewpocket.helper.TrustScorePolicyTest
 java -cp "$OUT" com.crewpocket.helper.VoiceCommandQualityPolicyTest
 java -cp "$OUT" com.crewpocket.helper.VoiceExecutionPolicyTest
@@ -343,7 +328,6 @@ java -cp "$OUT" com.crewpocket.helper.SecretMigrationPolicyTest
 # The retired coach must not have a live bridge, UI, or event producer.
 if grep -nE 'HelperCoachBridge|HelperCoachRegistryStore|recordCoachResponseObservation|addPocketCoachSettings|addCoachRegistrySection|isHelperCoachEnabled' \
     "$SRC/NativeGeminiLiveClient.java" "$SRC/CrewAccessibilityService.java" \
-    "$SRC/CrewExperienceActivity.java" "$SRC/AgentInspectorStore.java" "$SRC/AppConfig.java"; then
   echo "Retired Pocket Coach implementation is still wired into production" >&2
   exit 1
 fi

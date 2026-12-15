@@ -98,12 +98,10 @@ final class AppCapabilityDocumentImporter {
             text = text.substring(0, MAX_DOC_CHARS);
         }
 
+        final String[] candidateModels = new String[] {"gemini-3.6-flash", "gemini-2.5-flash"};
         Exception lastError = null;
-        for (int i = 0;
-                i < GeminiTaskReflector.CANDIDATE_MODELS.length;
-                i++) {
-            String model =
-                    GeminiTaskReflector.CANDIDATE_MODELS[i];
+        for (int i = 0; i < candidateModels.length; i++) {
+            String model = candidateModels[i];
             try {
                 JSONObject extracted =
                         analyzeWithModel(

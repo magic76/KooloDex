@@ -346,13 +346,6 @@ public class AppPlaybookActivity extends Activity {
         advancedLp.setMargins(0, dp(12), 0, dp(6));
         content.addView(advanced, advancedLp);
         content.addView(advancedOptions);
-        Button manageMemory = new Button(this);
-        manageMemory.setAllCaps(false);
-        manageMemory.setText(I18n.get(this, "管理詳細記憶與歷史紀錄", "Manage detailed memory & history"));
-        manageMemory.setOnClickListener(v -> startActivity(
-                new Intent(this, CrewLearnedActivity.class)));
-        advancedOptions.addView(manageMemory, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
     }
 
     private static void countByPackage(JSONArray entries, HashMap<String, Integer> counts) {
