@@ -713,6 +713,13 @@ public class NativeLiveService extends Service {
         }
     }
 
+    /** Explicit user tap, routed through the same guarded path as a typed command. */
+    static boolean requestElementReferenceFromUser() {
+        NativeLiveService running = instance;
+        NativeGeminiLiveClient live = running == null ? null : running.client;
+        return active && live != null && live.isSetupReady() && live.sendText("顯示元素");
+    }
+
     static boolean sendDebugText(String text) {
         NativeLiveService service = instance;
         if (service == null || text == null || text.trim().isEmpty()) return false;

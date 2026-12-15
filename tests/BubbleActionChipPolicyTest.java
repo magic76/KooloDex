@@ -12,6 +12,10 @@ public final class BubbleActionChipPolicyTest {
         check(BubbleActionChipPolicy.LONG_ACTION_DELAY_MS
                         > BubbleActionChipPolicy.TRANSIENT_MS,
                 "long-action persistence starts after transient chip");
+        check(BubbleActionChipPolicy.DONE_MS >= 2_000L,
+                "verified completion remains readable");
+        check(BubbleActionChipPolicy.ERROR_MS >= 6_000L,
+                "failure guidance remains readable");
         check(BubbleActionChipPolicy.HISTORY_LIMIT == 3,
                 "bubble history stays intentionally small");
 

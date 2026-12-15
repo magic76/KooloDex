@@ -11,8 +11,8 @@ final class BubbleActionChipPolicy {
     static final long PHASE_DEBOUNCE_MS = 300L;
     static final long TRANSIENT_MS = 1_600L;
     static final long LONG_ACTION_DELAY_MS = 3_000L;
-    static final long DONE_MS = 1_000L;
-    static final long ERROR_MS = 2_600L;
+    static final long DONE_MS = 2_500L;
+    static final long ERROR_MS = 7_000L;
     static final int HISTORY_LIMIT = 3;
 
     enum Kind {
