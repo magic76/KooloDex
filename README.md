@@ -1,8 +1,8 @@
-# Crew Helper
+# KooloDex
 
-<p align="center"><img src="assets/icon.png" width="112" alt="Crew Helper icon"></p>
+<p align="center"><img src="assets/icon.png" width="112" alt="KooloDex icon"></p>
 
-An open-source, voice-first Android assistant powered by Gemini Live.
+An open-source, voice-first Android AI agent powered by Gemini Live (formerly Crew Helper).
 用自然語音理解手機畫面、執行操作，並累積可驗證的 App 操作經驗。
 
 ## What it does
@@ -13,7 +13,7 @@ An open-source, voice-first Android assistant powered by Gemini Live.
 - Local App Skills, verified action memory and explicit condition waits.
 - User-owned Gemini API key (BYOK); Traditional Chinese and English.
 
-Crew Helper is a standalone Android client, not a hosted automation service. It does not need a personal server or a second AI planner.
+KooloDex is a standalone Android client, not a hosted automation service. It does not need a personal server or a second AI planner.
 
 ## Architecture
 
