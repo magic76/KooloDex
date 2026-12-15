@@ -66,6 +66,7 @@ public class FloatingBubbleManager {
     private String bubbleAgentProgressKey = "";
     private String bubbleLatestRawStatus = "";
     private RuntimeUiState bubbleDetailState = null;
+    private RuntimeUiState lastTaskFeedback = null;
     private Runnable bubblePhaseDebounceRunnable = null;
     private int bubblePhaseDebounceGeneration = 0;
     private BubbleTaskPhasePolicy.Phase bubblePendingAgentPhase =
@@ -424,6 +425,24 @@ public class FloatingBubbleManager {
                     card.addView(detailView, detailLp);
                 }
 
+                if (taskHistory && error && NativeLiveService.isActive()) {
+                    android.widget.Button assist = new android.widget.Button(context);
+                    assist.setAllCaps(false);
+                    assist.setText("顯示可點元素");
+                    assist.setTextSize(12f);
+                    assist.setOnClickListener(v -> {
+                        if (NativeLiveService.requestElementReferenceFromUser()) {
+                            lastTaskFeedback = null;
+                            hideCompactStatus();
+                        } else {
+                            showRuntimeUiState(RuntimeUiState.info("無法顯示元素",
+                                    "請確認通話仍連線，或直接說「顯示元素」"));
+                        }
+                    });
+                    card.addView(assist, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+                }
+
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(Color.argb(238, 15, 23, 42));
                 bg.setCornerRadius(dp(compactChip ? 18 : 16));
@@ -713,6 +732,8 @@ public class FloatingBubbleManager {
                         needsAttention);
 
                 if (activeTask && !wasActiveTask) {
+                    lastTaskFeedback = null;
+                    hideCompactStatus();
                     cancelBubbleActionChipLongWatch();
                     bubbleActionChipKey = "";
                     bubbleActionChipLabel = "";
@@ -812,6 +833,7 @@ public class FloatingBubbleManager {
                             RuntimeUiState.success(
                                     "已完成",
                                     "");
+                    lastTaskFeedback = bubbleDetailState;
                     showBubbleActionChip(
                             "已完成",
                             BubbleActionChipPolicy.Kind.GENERIC,
@@ -825,12 +847,9 @@ public class FloatingBubbleManager {
                     bubbleDetailState =
                             RuntimeUiState.error(
                                     important,
-                                    "可以再說一次，或打開控制台查看狀態");
-                    showBubbleActionChip(
-                            important,
-                            BubbleActionChipPolicy.Kind.GENERIC,
-                            BubbleActionChipView.Tone.ERROR,
-                            BubbleActionChipPolicy.ERROR_MS);
+                                    "若找不到按鈕，可指定畫面元素；其他問題可重新說明需求");
+                    lastTaskFeedback = bubbleDetailState;
+                    showRuntimeUiState(bubbleDetailState, BubbleActionChipPolicy.ERROR_MS, true);
                     return;
                 }
 
@@ -999,6 +1018,7 @@ public class FloatingBubbleManager {
         bubbleAgentNeedsAttention = false;
         bubbleLatestRawStatus = "";
         bubbleDetailState = null;
+        lastTaskFeedback = null;
         if (bubbleContainer != null) {
             try { windowManager.removeView(bubbleContainer); } catch (Exception ignored) {}
         }
@@ -1049,6 +1069,13 @@ public class FloatingBubbleManager {
         if (bubbleActionStrip != null
                 && bubbleActionStrip.isShowing()) {
             return false;
+        }
+        if (!bubbleAgentActiveTask && lastTaskFeedback != null) {
+            RuntimeUiState result = lastTaskFeedback;
+            lastTaskFeedback = null;
+            showRuntimeUiState(result, result.isError()
+                    ? BubbleActionChipPolicy.ERROR_MS : BubbleActionChipPolicy.DONE_MS, true);
+            return true;
         }
         if (!bubbleAgentActiveTask || bubbleRecentActions.isEmpty()) {
             return false;
