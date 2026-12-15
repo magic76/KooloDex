@@ -87,6 +87,7 @@ public class FloatingBubbleManager {
     private WindowManager.LayoutParams voiceControlParams = null;
     private FloatingPanelController voiceControlController = null;
     private BubbleActionStripOverlay bubbleActionStrip = null;
+    private boolean lastLiveStripActive = false;
     private View compactStatusView = null;
     private WindowManager.LayoutParams compactStatusParams = null;
     private FloatingPanelController compactStatusController = null;
@@ -1630,7 +1631,13 @@ public class FloatingBubbleManager {
                                     LinearLayout.LayoutParams.WRAP_CONTENT));
 
                     bubbleView.setContentDescription("Crew 助理：短按展開或收合，長按開始或結束通話");
-                    bubbleView.setOnClickListener(v -> toggleVoiceControls());
+                    bubbleView.setOnClickListener(v -> {
+                        if (NativeLiveService.isActive()) {
+                            toggleBubbleActionStrip();
+                        } else {
+                            toggleVoiceControls();
+                        }
+                    });
                     bubbleView.setOnLongClickListener(v -> {
                         toggleNativeLive();
                         return true;
@@ -2096,12 +2103,12 @@ public class FloatingBubbleManager {
             }
 
             @Override public void onToggleMute() {
-                collapseBubbleActions(false);
                 boolean muted = NativeLiveService.toggleAgentMute();
                 showCompactStatus(
                         muted ? "已靜音" : "已取消靜音",
                         "");
                 refreshVoiceControls();
+                refreshBubbleActionStripIfShowing();
             }
 
             @Override public void onOpenConsole() {
@@ -2334,7 +2341,20 @@ public class FloatingBubbleManager {
                     }
                 }
                 refreshVoiceControls();
-                refreshBubbleActionStripIfShowing();
+                if (active && !lastLiveStripActive) {
+                    lastLiveStripActive = true;
+                    wakeBubbleFromDock();
+                    if (bubbleActionStrip != null && !bubbleActionStrip.isShowing()) {
+                        expandBubbleActions();
+                    } else {
+                        refreshBubbleActionStripIfShowing();
+                    }
+                } else if (!active && lastLiveStripActive) {
+                    lastLiveStripActive = false;
+                    collapseBubbleActions(true);
+                } else {
+                    refreshBubbleActionStripIfShowing();
+                }
             }
         });
     }

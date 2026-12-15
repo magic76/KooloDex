@@ -2,9 +2,11 @@ package com.crewpocket.helper;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /**
  * Short first-level bubble menu.
@@ -55,7 +57,7 @@ final class BubbleActionStripOverlay extends LinearLayout {
     }
 
     int desiredHeightPx() {
-        return dp(130);
+        return dp(148);
     }
 
     void show(Actions actions) {
@@ -92,29 +94,42 @@ final class BubbleActionStripOverlay extends LinearLayout {
         removeAllViews();
 
         final boolean live = NativeLiveService.isActive();
-        final boolean speaking =
-                live && NativeLiveService.isAiSpeaking();
         final boolean muted =
                 live && NativeLiveService.isAgentMuted();
 
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(18));
+        bg.setColor(Color.argb(242, 15, 23, 42));
         if (live) {
-            final int primaryIcon =
-                    speaking
-                            ? ICON_SPEAKER
-                            : (muted
-                                    ? ICON_MIC_MUTED
-                                    : ICON_MIC_ACTIVE);
+            bg.setStroke(dp(1.5f), muted
+                    ? Color.parseColor("#F43F5E")
+                    : Color.parseColor("#10B981"));
+        } else {
+            bg.setStroke(dp(1), Color.parseColor("#334155"));
+        }
+        setBackground(bg);
+
+        if (live) {
+            TextView badge = new TextView(context);
+            badge.setText(muted ? "靜音" : "LIVE");
+            badge.setTextSize(9.5f);
+            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            badge.setGravity(Gravity.CENTER);
+            badge.setTextColor(muted
+                    ? Color.parseColor("#FDA4AF")
+                    : Color.parseColor("#34D399"));
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                    dp(42), dp(16));
+            badgeLp.gravity = Gravity.CENTER_HORIZONTAL;
+            badgeLp.setMargins(0, 0, 0, dp(2));
+            addView(badge, badgeLp);
+
+            final int primaryIcon = muted ? ICON_MIC_MUTED : ICON_MIC_ACTIVE;
             CrewIconView primary = iconButton(primaryIcon);
-            primary.setContentDescription(
-                    speaking
-                            ? "打斷助理"
-                            : (muted
-                                    ? "取消靜音"
-                                    : "麥克風靜音"));
+            primary.setContentDescription(muted ? "取消靜音" : "麥克風靜音");
             primary.setOnClickListener(v -> {
                 if (actions == null) return;
-                if (speaking) actions.onInterrupt();
-                else actions.onToggleMute();
+                actions.onToggleMute();
             });
             addView(primary, itemParams());
 
