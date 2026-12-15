@@ -41,6 +41,17 @@ final class InspectorTaskState {
         return COMPLETED;
     }
 
+    /** A terminated task is not necessarily a verified successful goal. */
+    static String resultLabel(String state, boolean partial, boolean refusal, boolean english) {
+        if (ACTIVE.equals(state)) return english ? "Running (last recorded)" : "執行中（最後記錄）";
+        if (WAITING_EXTERNAL.equals(state)) return english ? "Waiting (last recorded)" : "等待處理（最後記錄）";
+        if (CANCELLED.equals(state)) return english ? "Cancelled" : "已取消";
+        if (FAILED.equals(state)) return english ? "Not completed" : "未完成";
+        if (refusal || partial) return english ? "Ended · review outcome" : "已結束 · 請確認結果";
+        if (COMPLETED.equals(state)) return english ? "Ended" : "已結束";
+        return english ? "Outcome unknown" : "結果未確認";
+    }
+
     private static boolean containsAny(String value, String... needles) {
         for (String needle : needles) {
             if (needle != null && !needle.isEmpty() && value.contains(needle)) return true;

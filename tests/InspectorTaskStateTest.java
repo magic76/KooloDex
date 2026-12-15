@@ -20,6 +20,14 @@ public final class InspectorTaskStateTest {
         expect(InspectorTaskState.COMPLETED,
                 InspectorTaskState.classify(false, false, "Agent 任務結束", "", ""),
                 "completed state");
+        expect("已結束", InspectorTaskState.resultLabel(InspectorTaskState.COMPLETED, false, false, false),
+                "terminal label must not imply verified success");
+        expect("已結束 · 請確認結果", InspectorTaskState.resultLabel(InspectorTaskState.COMPLETED, true, false, false),
+                "partial outcome remains visible");
+        expect("Cancelled", InspectorTaskState.resultLabel(InspectorTaskState.CANCELLED, true, false, true),
+                "cancelled not completed");
+        expect("Running (last recorded)", InspectorTaskState.resultLabel(InspectorTaskState.ACTIVE, false, false, true),
+                "stored active task may be stale");
         System.out.println("InspectorTaskStateTest passed");
     }
 

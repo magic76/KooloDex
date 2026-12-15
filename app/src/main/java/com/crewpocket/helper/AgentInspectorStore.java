@@ -194,6 +194,71 @@ final class AgentInspectorStore {
         }
     }
 
+    /** Read the existing sanitized snapshot and event ring; no additional storage. */
+    static synchronized String buildRecentTaskSummary(Context context) {
+        boolean en = I18n.isEn(context);
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        JSONObject task = readObject(prefs.getString(KEY_TASK, "{}"));
+        JSONArray events = readArray(prefs.getString(KEY_EVENTS, "[]"));
+        StringBuilder out = new StringBuilder();
+        if (task.length() == 0 && events.length() == 0) {
+            return en ? "No task recorded yet. Ask Crew to do something."
+                    : "目前還沒有任務紀錄。試著請 Crew 幫你做一件事。";
+        }
+        if (task.length() > 0) {
+            out.append(InspectorTaskState.resultLabel(task.optString("state", ""),
+                    task.optBoolean("partialOutcome", false),
+                    task.optBoolean("modelRefusal", false), en)).append("\n");
+            long started = task.optLong("startedAt", 0L);
+            if (started > 0L) out.append(en ? "Started: " : "開始時間：")
+                    .append(new SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(new Date(started))).append("\n");
+            out.append(en ? "Executed steps: " : "執行步驟：").append(Math.max(0, task.optInt("stepCount", 0))).append("\n");
+            out.append(en ? "Blocked attempts: " : "受阻次數：").append(Math.max(0, task.optInt("blockedAttempts", 0))).append("\n");
+            out.append(en ? "Task details contain the available evidence; an ended task is not proof of success."
+                    : "詳細診斷保留可用的驗證證據；任務已結束不等於操作成功。").append("\n");
+            JSONObject previous = task.optJSONObject("previousGoalTask");
+            if (previous != null && previous.length() > 0) {
+                out.append("\n").append(en ? "Previous attempt at the same goal" : "同一目標的前次執行")
+                        .append(" · ").append(Math.max(0, previous.optInt("stepCount", 0)))
+                        .append(en ? " steps" : " 步").append("\n");
+            }
+        }
+        if (events.length() > 0) {
+            out.append("\n").append(en ? "Recent activity" : "最近操作").append("\n");
+            for (int i = events.length() - 1; i >= Math.max(0, events.length() - 6); i--) {
+                JSONObject event = events.optJSONObject(i);
+                if (event == null) continue;
+                String stage = event.optString("stage", "");
+                if (stage.isEmpty()) continue;
+                // These labels are derived from the existing fixed friendlyStage vocabulary.
+                out.append(formatTime(event.optLong("at", 0L))).append("  ")
+                        .append(en ? recentStageEnglish(stage)
+                                : "✓ 已完成".equals(stage) ? "任務已結束" : stage).append("\n");
+            }
+        }
+        return out.toString().trim();
+    }
+
+    private static String recentStageEnglish(String stage) {
+        switch (stage) {
+            case "等你選擇": return "Waiting for your choice";
+            case "正在確認結果…": return "Checking the result";
+            case "等待 Gemini…": return "Waiting for Gemini";
+            case "任務已停止": return "Task stopped";
+            case "✓ 已完成": return "Task ended";
+            case "操作未完成": return "Not completed";
+            case "正在開啟 App…": return "Opening app";
+            case "正在搜尋…": return "Searching";
+            case "正在看畫面…": return "Viewing screen";
+            case "正在送出…": return "Sending";
+            case "正在操作簡報…": return "Working on slides";
+            case "正在操作…": return "Operating";
+            case "正在處理問題…": return "Resolving issue";
+            default: return "Working";
+        }
+    }
+
     static synchronized String buildReport(Context context) {
         if (context == null) return "Agent Inspector\nNo context.";
 

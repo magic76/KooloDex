@@ -11,6 +11,32 @@ final class AppSkillSummaryPolicy {
                 && successCount > 0 && lastVerifiedAt > 0L;
     }
 
+    static String patternLabel(String pattern, boolean english) {
+        String[] tokens = RefinedMemoryPolicy.canonicalPattern(pattern).split(" > ");
+        StringBuilder text = new StringBuilder();
+        for (String token : tokens) {
+            String label;
+            switch (token) {
+                case "OPEN_APP": label = english ? "Open app" : "開啟 App"; break;
+                case "SEARCH_QUERY": label = english ? "Search" : "搜尋"; break;
+                case "COMMIT_SEARCH": label = english ? "Confirm search" : "確認搜尋"; break;
+                case "SCROLL": label = english ? "Scroll" : "滑動"; break;
+                case "BACK": label = english ? "Back" : "返回"; break;
+                case "HOME": label = english ? "Home" : "回首頁"; break;
+                case "TAP_PLAY_CONTROL": label = english ? "Tap play" : "點擊播放"; break;
+                case "TAP_MEDIA_CONTROL": label = english ? "Tap media control" : "點擊媒體控制"; break;
+                case "TAP_GOAL_ENTITY": label = english ? "Select requested result" : "選擇目標項目"; break;
+                case "TAP_TERMINAL_CONTROL": label = english ? "Tap start control" : "點擊開始控制"; break;
+                case "TAP_ACTION": label = english ? "Tap control" : "點擊控制項"; break;
+                default: label = english ? "Other step" : "其他步驟"; break;
+            }
+            if (token.isEmpty()) continue;
+            if (text.length() > 0) text.append(" → ");
+            text.append(label);
+        }
+        return text.toString();
+    }
+
     static String scopeLabel(String scope, boolean english) {
         if ("MEDIA:PLAY".equals(scope)) return english ? "Play media" : "播放媒體";
         if ("MEDIA:PAUSE".equals(scope)) return english ? "Pause media" : "暫停媒體";
