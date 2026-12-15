@@ -592,16 +592,10 @@ public class NativeLiveActivity extends Activity implements NativeLiveService.Ru
     @Override public void onRuntimeStateChanged() {
         if (isFinishing() || callButton == null) return;
         FloatingBubbleManager manager = FloatingBubbleManager.getInstance(this);
-        RuntimeUiState state = manager.getLiveUiState();
+        RuntimeUiState state = NativeLiveService.assistantUiState(this);
         boolean requested = NativeLiveService.isCallRequested();
-        String title = state.title;
-        if (!requested && !state.isError()) title = I18n.get(this, "待命", "Ready");
-        if (requested && NativeLiveService.hasActiveAgentTask()) title = I18n.get(this, "正在執行任務…", "Working…");
-        else if (requested && NativeLiveService.isAiSpeaking()) title = I18n.get(this, "Gemini 正在回覆", "Gemini is speaking");
-        else if (requested && NativeLiveService.isAgentMuted()) title = I18n.get(this, "麥克風已靜音", "Microphone muted");
-        statusText.setText(title);
-        statusDot.setTextColor(state.isError() ? CrewTheme.ROSE_500
-                : requested ? CrewTheme.TEAL_400 : CrewTheme.TEXT_MUTED);
+        statusText.setText(state.detail.isEmpty() ? state.title : state.title + "\n" + state.detail);
+        statusDot.setTextColor(NativeLiveService.assistantUiColor(state));
         String recent = manager.getLiveTranscriptForDisplay();
         transcript.setText(recent.isEmpty()
                 ? I18n.get(this, "（通話中的最近對話將顯示於此）", "(Recent conversation appears here)")

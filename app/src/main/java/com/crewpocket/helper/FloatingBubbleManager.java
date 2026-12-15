@@ -2438,48 +2438,16 @@ public class FloatingBubbleManager {
 
     private void updateVoiceTelemetryUi() {
         boolean liveRequested = NativeLiveService.isCallRequested();
-        boolean error = latestLiveUiState != null && latestLiveUiState.isError();
         boolean activeTask = NativeLiveService.hasActiveAgentTask();
         boolean speaking = NativeLiveService.isAiSpeaking();
-        boolean muted = NativeLiveService.isAgentMuted();
-
-        String statusText;
-        int statusColor;
-        if (error) {
-            statusText = latestLiveStatus == null || latestLiveStatus.trim().isEmpty()
-                    ? "連線發生錯誤"
-                    : latestLiveStatus.trim();
-            statusColor = Color.parseColor("#FB7185");
-        } else if (activeTask) {
-            statusText = "正在執行任務…";
-            statusColor = Color.parseColor("#FBBF24");
-        } else if (speaking) {
-            statusText = "Gemini 正在回覆";
-            statusColor = Color.parseColor("#FCD34D");
-        } else if (muted) {
-            statusText = "麥克風已靜音";
-            statusColor = Color.parseColor("#FDA4AF");
-        } else if (liveRequested) {
-            if (latestLiveUiState != null
-                    && latestLiveUiState.phase
-                            == RuntimeUiState.Phase.CONNECTING) {
-                statusText = "正在連線…";
-                statusColor = Color.parseColor("#93C5FD");
-            } else {
-                statusText = "正在聆聽";
-                statusColor = Color.parseColor("#5EEAD4");
-            }
-        } else {
-            statusText = "待命";
-            statusColor = Color.parseColor("#A1A1AA");
-        }
-
+        RuntimeUiState state = NativeLiveService.assistantUiState(context);
         if (voiceStatusText != null) {
-            voiceStatusText.setText("● " + statusText);
-            voiceStatusText.setTextColor(statusColor);
+            voiceStatusText.setText("● " + state.title);
+            voiceStatusText.setTextColor(NativeLiveService.assistantUiColor(state));
         }
         if (voiceMeterText != null) {
-            voiceMeterText.setText(liveRequested ? "Gemini Live" : "語音助理");
+            voiceMeterText.setText(state.detail.isEmpty()
+                    ? I18n.get(context, "語音助理", "Voice assistant") : state.detail);
             voiceMeterText.setTextColor(Color.parseColor("#A1A1AA"));
         }
         if (voiceTaskDetailsButton != null) {

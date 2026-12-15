@@ -172,8 +172,10 @@ public class MainActivity extends Activity
     }
 
     private String buildHomeRuntimeSignature() {
+        RuntimeUiState state = NativeLiveService.assistantUiState(this);
         return NativeLiveService.getRuntimeState()
-                + "|" + NativeLiveService.isActive()
+                + "|" + state.phase + "|" + state.detail
+                + "|" + NativeLiveService.isCallRequested()
                 + "|" + NativeLiveService.isAiSpeaking()
                 + "|" + NativeLiveService.hasActiveAgentTask()
                 + "|" + AppConfig.isAlwaysOnEnabled(this);
@@ -2521,9 +2523,10 @@ public class MainActivity extends Activity
 
         boolean coreReady = isCoreAssistantReady();
         String runtime = NativeLiveService.getRuntimeState();
-        boolean agentWorking = NativeLiveService.hasActiveAgentTask();
-        boolean speaking = NativeLiveService.isAiSpeaking();
-        boolean live = NativeLiveService.isActive();
+        RuntimeUiState assistantState = NativeLiveService.assistantUiState(this);
+        boolean agentWorking = assistantState.phase == RuntimeUiState.Phase.WORKING;
+        boolean speaking = assistantState.phase == RuntimeUiState.Phase.SPEAKING;
+        boolean live = NativeLiveService.isCallRequested();
         boolean wakeAttention =
                 AppConfig.isAlwaysOnEnabled(this)
                         && !isWakeCapabilityReady();
@@ -2532,7 +2535,7 @@ public class MainActivity extends Activity
             homeOrb.setAgentWorking(false);
             homeOrb.setAgentNeedsAttention(false);
 
-            if (!coreReady) {
+            if (!coreReady || assistantState.isError()) {
                 homeOrb.setNativeVoiceState(3);
             } else if (agentWorking) {
                 homeOrb.setNativeVoiceState(1);
@@ -2568,24 +2571,15 @@ public class MainActivity extends Activity
         statusDot.setTextColor(CrewTheme.EMERALD_400);
         statusText.setTextColor(CrewTheme.TEXT_PRIMARY);
 
-        if (agentWorking) {
-            statusText.setText(I18n.get(this, "正在執行任務", "Working on a task"));
-            statusDetail.setText(I18n.get(
-                    this,
-                    "詳細步驟只保留在 Agent Inspector",
-                    "Detailed steps stay in Agent Inspector"));
-        } else if (speaking) {
-            statusText.setText(I18n.get(this, "Gemini 正在回覆", "Gemini is speaking"));
-            statusDetail.setText(I18n.get(
-                    this,
-                    "可以直接插話打斷",
-                    "You can interrupt naturally"));
-        } else if (live) {
-            statusText.setText(I18n.get(this, "正在聆聽", "Listening"));
-            statusDetail.setText(I18n.get(
-                    this,
-                    "直接說出你要做的事",
-                    "Say what you want to do"));
+        if (live || assistantState.isError()) {
+            statusDot.setTextColor(NativeLiveService.assistantUiColor(assistantState));
+            statusText.setText(assistantState.title);
+            statusDetail.setText(!assistantState.detail.isEmpty() ? assistantState.detail
+                    : assistantState.phase == RuntimeUiState.Phase.CONNECTING
+                        ? I18n.get(this, "正在準備通話", "Preparing the call")
+                        : assistantState.phase == RuntimeUiState.Phase.MUTED
+                            ? I18n.get(this, "開啟 Crew 可恢復收音", "Open Crew to unmute")
+                            : I18n.get(this, "開啟 Crew 查看對話與任務", "Open Crew for conversation and tasks"));
         } else if (wakeAttention) {
             statusDot.setTextColor(CrewTheme.AMBER_400);
             statusText.setTextColor(CrewTheme.AMBER_400);

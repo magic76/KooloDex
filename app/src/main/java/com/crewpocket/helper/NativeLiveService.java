@@ -209,6 +209,28 @@ public class NativeLiveService extends Service {
     static boolean isActive() { return active; }
     static boolean isCallRequested() { return active || manualStartPending; }
 
+    static boolean isLiveReady() {
+        NativeGeminiLiveClient live = clientForControls();
+        return live != null && live.isRunning() && live.isSetupReady();
+    }
+
+    static RuntimeUiState assistantUiState(Context context) {
+        return RuntimeUiState.assistant(isCallRequested(), isLiveReady(),
+                hasActiveAgentTask(), isAiSpeaking(), isAgentMuted(),
+                FloatingBubbleManager.getInstance(context).getLiveUiState(), I18n.isEn(context));
+    }
+
+    static int assistantUiColor(RuntimeUiState state) {
+        switch (state.phase) {
+            case ERROR: return CrewTheme.ROSE_400;
+            case WORKING: case SPEAKING: return CrewTheme.AMBER_400;
+            case MUTED: return CrewTheme.ROSE_400;
+            case CONNECTING: return CrewTheme.INDIGO_400;
+            case LISTENING: return CrewTheme.TEAL_300;
+            default: return CrewTheme.TEXT_SECONDARY;
+        }
+    }
+
     /** The activity may use controls but cannot own or create a client. */
     static NativeGeminiLiveClient clientForControls() {
         NativeLiveService running = instance;
@@ -1673,6 +1695,14 @@ public class NativeLiveService extends Service {
                 android.R.drawable.ic_menu_view,
                 "顯示 Crew 泡泡",
                 showBubblePending);
+
+        if (active || manualStartPending) {
+            PendingIntent stopPending = PendingIntent.getService(
+                    this, 87674, new Intent(this, NativeLiveService.class).setAction(ACTION_STOP),
+                    pendingFlags);
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                    I18n.get(this, "結束通話", "End call"), stopPending);
+        }
 
         if (!active && alwaysOnEnabled) {
             int actionFlags = PendingIntent.FLAG_UPDATE_CURRENT;

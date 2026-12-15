@@ -15,6 +15,7 @@ final class RuntimeUiState {
         CONNECTING,
         LISTENING,
         SPEAKING,
+        MUTED,
         WORKING,
         WAITING_USER,
         CONTEXT_READY,
@@ -114,6 +115,23 @@ final class RuntimeUiState {
             return connecting(text.isEmpty() ? "正在連線…" : text);
         }
         return listening(text.isEmpty() ? "正在聆聽" : text);
+    }
+
+    /** Presentation only: do not infer microphone readiness from a requested call. */
+    static RuntimeUiState assistant(boolean requested, boolean ready, boolean working,
+                                    boolean speaking, boolean muted, RuntimeUiState reported,
+                                    boolean english) {
+        if (reported != null && reported.isError()) {
+            return error(english ? "Assistant needs attention" : "助理需要處理", reported.title);
+        }
+        if (!requested) return idle(english ? "Ready" : "準備就緒");
+        if (!ready) return connecting(english ? "Connecting…" : "正在連線…");
+        if (working) return working(english ? "Working…" : "正在執行任務…", "");
+        if (speaking) return new RuntimeUiState(Phase.SPEAKING, Severity.INFO,
+                english ? "Crew is speaking" : "Crew 正在回覆", "");
+        if (muted) return new RuntimeUiState(Phase.MUTED, Severity.INFO,
+                english ? "Microphone muted" : "麥克風已靜音", "");
+        return listening(english ? "Listening" : "正在聆聽");
     }
 
     long recommendedAutoHideMs() {
