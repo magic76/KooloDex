@@ -101,7 +101,9 @@ public class NativeLiveService extends Service {
     }
 
     private RuntimeState runtimeState = RuntimeState.IDLE;
-    private NativeGeminiLiveClient client;
+    private volatile NativeGeminiLiveClient client;
+    private long callGeneration;
+    private volatile long clientGeneration;
     private final Handler visualHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService wakeExecutor = Executors.newSingleThreadExecutor();
     private SherpaWakeWordEngine wakeWordEngine;
@@ -703,7 +705,7 @@ public class NativeLiveService extends Service {
         }, 280L);
     }
 
-    static boolean start(Context context) {
+    static synchronized boolean start(Context context) {
         if (context == null) return false;
         if (isCallRequested()) return true;
         manualStartPending = true;
@@ -711,7 +713,7 @@ public class NativeLiveService extends Service {
         manager.updateNativeLiveStatus("正在連線 Gemini Live", true);
         notifyRuntimeStateChanged();
         NativeLiveService running = instance;
-        if (running != null) {
+        if (running != null && (!running.stopRequested || running.alwaysOnEnabled)) {
             running.visualHandler.post(() -> running.enterActive("manual"));
             return true;
         }
@@ -965,7 +967,12 @@ public class NativeLiveService extends Service {
                 stopRuntime("未取得麥克風權限，請先允許麥克風再開始通話");
                 return START_NOT_STICKY;
             }
-            ensureForeground("正在啟動 Gemini Live");
+            try {
+                ensureForeground("正在啟動 Gemini Live");
+            } catch (SecurityException | IllegalStateException error) {
+                stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+                return START_NOT_STICKY;
+            }
             enterActive("service_action");
             return alwaysOnEnabled ? START_STICKY : START_NOT_STICKY;
         }
@@ -1062,13 +1069,19 @@ public class NativeLiveService extends Service {
         externalMicReason = "";
         runtimeState = RuntimeState.ACTIVE;
         active = true;
+        final long generation = ++callGeneration;
         manualStartPending = false;
         FloatingBubbleManager.getInstance(this).resetLiveTranscript();
         stopRequested = false;
         PerformanceMetrics.markLiveRequested();
         reconnectAttempts = 0;
         wakeRetryAttempts = 0;
-        ensureForeground("Gemini Live 使用中");
+        try {
+            ensureForeground("Gemini Live 使用中");
+        } catch (SecurityException | IllegalStateException error) {
+            stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+            return;
+        }
 
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -1079,11 +1092,16 @@ public class NativeLiveService extends Service {
 
         FloatingBubbleManager.getInstance(this).updateNativeLiveStatus("正在連線 Gemini Live", true);
         // Give sherpa KWS a short deterministic release window before Live opens the microphone.
-        if ("wake_word".equals(source) && wakeAcknowledgement != null) { wakeAcknowledgement.speak("在呢", new WakeAcknowledgement.Callback() { @Override public void onDone() { visualHandler.postDelayed(new Runnable() { @Override public void run() { if (active && !stopRequested) startLiveClient(); } }, 80L); } }); } else visualHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (active && !stopRequested) startLiveClient();
-            }
-        }, 180L);
+        Runnable openClient = () -> {
+            if (generation == callGeneration && active && !stopRequested) startLiveClient();
+        };
+        if ("wake_word".equals(source) && wakeAcknowledgement != null) {
+            wakeAcknowledgement.speak("在呢", new WakeAcknowledgement.Callback() {
+                @Override public void onDone() { visualHandler.postDelayed(openClient, 80L); }
+            });
+        } else {
+            visualHandler.postDelayed(openClient, 180L);
+        }
     }
 
     private void startIdleWakeWord() {
@@ -1235,12 +1253,13 @@ public class NativeLiveService extends Service {
         if (closing != null) closing.release();
     }
 
+    private boolean isCurrentClient(long generation) {
+        return instance == this && active && generation == clientGeneration;
+    }
+
     private void startLiveClient() {
-        if (!active || stopRequested) return;
-        if (client != null) {
-            try { client.stop(); } catch (Exception ignored) {}
-            client = null;
-        }
+        if (!active || stopRequested || client != null) return;
+        final long generation = ++clientGeneration;
         final String apiKey = AppConfig.getGeminiApiKey(this);
         if (apiKey.length() < 20) {
             returnToIdle("尚未設定 Gemini API Key，請至主畫面填寫");
@@ -1253,6 +1272,7 @@ public class NativeLiveService extends Service {
                 AppConfig.getInterruptionSensitivity(this), AppConfig.getAudioOutput(this),
                 new NativeGeminiLiveClient.Listener() {
                     @Override public void onStatus(String text) {
+                        if (!isCurrentClient(generation)) return;
                         if (text != null && text.contains("已連線")) {
                             reconnectAttempts = 0;
                             PerformanceMetrics.markLiveConnected();
@@ -1277,25 +1297,30 @@ public class NativeLiveService extends Service {
                         notifyRuntimeStateChanged();
                     }
                     @Override public void onStopped(String reason) {
-                        NativeGeminiLiveClient live = client;
-                        AgentInspectorStore.record(
-                                NativeLiveService.this,
-                                reason,
-                                live == null ? null : live.getAgentTaskHistory(),
-                                live != null && live.hasActiveAgentTask());
-                        FloatingBubbleManager.getInstance(
-                                NativeLiveService.this)
-                                .updateAgentTaskStatus(reason, false);
-                        handleClientStopped(reason);
-                        notifyRuntimeStateChanged();
+                        visualHandler.post(() -> {
+                            if (!isCurrentClient(generation)) return;
+                            NativeGeminiLiveClient live = client;
+                            AgentInspectorStore.record(
+                                    NativeLiveService.this,
+                                    reason,
+                                    live == null ? null : live.getAgentTaskHistory(),
+                                    live != null && live.hasActiveAgentTask());
+                            FloatingBubbleManager.getInstance(NativeLiveService.this)
+                                    .updateAgentTaskStatus(reason, false);
+                            ++clientGeneration;
+                            handleClientStopped(reason);
+                            notifyRuntimeStateChanged();
+                        });
                     }
                     @Override public void onTranscript(String role, String text) {
+                        if (!isCurrentClient(generation)) return;
                         if ("你".equals(role) && text != null && !text.trim().isEmpty()) {
                             PerformanceMetrics.markUserTranscript();
                         }
                         FloatingBubbleManager.getInstance(NativeLiveService.this).updateLiveTranscript(role, text);
                     }
                     @Override public void onSpeakingChanged(boolean speaking) {
+                        if (!isCurrentClient(generation)) return;
                         if (speaking) PerformanceMetrics.markAiSpeechStarted();
                         FloatingBubbleManager.getInstance(
                                 NativeLiveService.this)
@@ -1303,8 +1328,10 @@ public class NativeLiveService extends Service {
                         notifyRuntimeStateChanged();
                     }
                     @Override public void onMicrophoneLevel(double dbfs, double gateDbfs, boolean sending) {
+                        if (!isCurrentClient(generation)) return;
                         FloatingBubbleManager.getInstance(NativeLiveService.this).updateLiveMicrophoneLevel(dbfs, sending);
                         RUNTIME_STATE_HANDLER.post(() -> {
+                            if (!isCurrentClient(generation)) return;
                             RuntimeStateListener listener = runtimeStateListener.get();
                             if (listener != null) listener.onLiveMicrophoneLevel(dbfs, gateDbfs, sending);
                         });
@@ -1437,6 +1464,8 @@ public class NativeLiveService extends Service {
     };
 
     private synchronized void returnToIdle(String reason) {
+        ++callGeneration;
+        ++clientGeneration;
         manualStartPending = false;
         visualHandler.removeCallbacks(reconnectRunnable);
         CameraPreviewOverlay.getInstance(this).hide();
@@ -1476,6 +1505,8 @@ public class NativeLiveService extends Service {
     }
 
     private synchronized void stopRuntime(String reason) {
+        ++callGeneration;
+        ++clientGeneration;
         manualStartPending = false;
         alwaysOnEnabled = false;
         stopRequested = true;
@@ -1636,6 +1667,8 @@ public class NativeLiveService extends Service {
     }
 
     @Override public void onDestroy() {
+        ++callGeneration;
+        ++clientGeneration;
         manualStartPending = false;
         serviceRunning = false;
         instance = null;
