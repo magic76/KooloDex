@@ -1630,12 +1630,12 @@ public class FloatingBubbleManager {
                                     size,
                                     LinearLayout.LayoutParams.WRAP_CONTENT));
 
-                    bubbleView.setContentDescription("Crew 助理：短按展開或收合，長按開始或結束通話");
+                    bubbleView.setContentDescription("Crew 助理：短按展開控制條或開始通話，長按結束通話");
                     bubbleView.setOnClickListener(v -> {
                         if (NativeLiveService.isActive()) {
                             toggleBubbleActionStrip();
                         } else {
-                            toggleVoiceControls();
+                            toggleNativeLive();
                         }
                     });
                     bubbleView.setOnLongClickListener(v -> {
@@ -2502,18 +2502,32 @@ public class FloatingBubbleManager {
         voiceTranscriptText.setVisibility(display.isEmpty() || advanced ? View.GONE : View.VISIBLE);
     }
 
-    /** Home uses the very same dock when the user has enabled the bubble. */
+    /** Home starts Live directly with the compact floating bubble strip instead of the big black panel. */
     void openAssistantFromHome(Runnable fallback) {
-        if (!AssistantSurfacePolicy.useFloatingDock(canDrawOverlays(), isBubbleShowing())) {
+        if (!canDrawOverlays()) {
             if (fallback != null) fallback.run();
             return;
         }
-        collapseBubbleActions(false);
-        showVoiceControls(fallback);
+        hideVoiceControls();
+        if (isBubbleShowing()) {
+            if (!NativeLiveService.isActive()) {
+                toggleNativeLive();
+            } else if (bubbleActionStrip != null && !bubbleActionStrip.isShowing()) {
+                expandBubbleActions();
+            }
+        } else {
+            showBubble(() -> {
+                if (!NativeLiveService.isActive()) {
+                    toggleNativeLive();
+                } else if (bubbleActionStrip != null && !bubbleActionStrip.isShowing()) {
+                    expandBubbleActions();
+                }
+            });
+        }
     }
 
     private void toggleVoiceControls() {
-        if (voiceControlView != null || voiceControlsOpening) hideVoiceControls(); else showVoiceControls();
+        toggleBubbleActionStrip();
     }
 
     private DockIconButton makeDockIconButton() {
@@ -2555,6 +2569,14 @@ public class FloatingBubbleManager {
     private void showVoiceControls() { showVoiceControls(null); }
 
     private void showVoiceControls(Runnable fallback) {
+        hideVoiceControls();
+        if (bubbleActionStrip != null && !bubbleActionStrip.isShowing()) {
+            expandBubbleActions();
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private void showLegacyVoiceControlsPanel(Runnable fallback) {
         if (!canDrawOverlays()) { if (fallback != null) fallback.run(); return; }
         if (voiceControlView != null || voiceControlsOpening) return;
         voiceControlsOpening = true;

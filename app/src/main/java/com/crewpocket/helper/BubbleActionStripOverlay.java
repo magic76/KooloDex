@@ -57,7 +57,7 @@ final class BubbleActionStripOverlay extends LinearLayout {
     }
 
     int desiredHeightPx() {
-        return dp(148);
+        return dp(108);
     }
 
     void show(Actions actions) {
@@ -139,6 +139,7 @@ final class BubbleActionStripOverlay extends LinearLayout {
                 if (actions != null) actions.onToggleCall();
             });
             addView(end, itemParams());
+            return;
         } else {
             CrewIconView start = iconButton(ICON_CALL);
             start.setContentDescription("開始語音對話");
