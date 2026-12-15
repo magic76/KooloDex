@@ -54,6 +54,7 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/MediaTapRecoveryPolicy.java" \
   "$SRC/MediaPlayFlowRecoveryPolicy.java" \
   "$SRC/RefinedMemoryPolicy.java" \
+  "$SRC/AppSkillSummaryPolicy.java" \
   "$SRC/RefinedMemoryEvidencePolicy.java" \
   "$SRC/RefinedMemoryCorrectionPolicy.java" \
   "$SRC/RefinedMemoryDashboardPolicy.java" \
@@ -146,6 +147,7 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/MediaTapRecoveryPolicyTest.java" \
   "$ROOT/tests/MediaPlayFlowRecoveryPolicyTest.java" \
   "$ROOT/tests/RefinedMemoryPolicyTest.java" \
+  "$ROOT/tests/AppSkillSummaryPolicyTest.java" \
   "$ROOT/tests/RefinedMemoryEvidencePolicyTest.java" \
   "$ROOT/tests/RefinedMemoryCorrectionPolicyTest.java" \
   "$ROOT/tests/RefinedMemoryDashboardPolicyTest.java" \
@@ -249,6 +251,7 @@ java -cp "$OUT" com.crewpocket.helper.MediaGoalUiPolicyTest
 java -cp "$OUT" com.crewpocket.helper.MediaTapRecoveryPolicyTest
 java -cp "$OUT" com.crewpocket.helper.MediaPlayFlowRecoveryPolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryPolicyTest
+java -cp "$OUT" com.crewpocket.helper.AppSkillSummaryPolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryEvidencePolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryCorrectionPolicyTest
 java -cp "$OUT" com.crewpocket.helper.RefinedMemoryDashboardPolicyTest
