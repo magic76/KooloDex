@@ -51,6 +51,7 @@ final class FluidBubbleView extends View {
 
     // 0 idle, 1 listening, 2 speaking, 3 error.
     private int nativeVoiceState = 0;
+    private boolean isMuted = false;
     private ValueAnimator animator;
 
     FluidBubbleView(Context context) {
@@ -313,6 +314,12 @@ final class FluidBubbleView extends View {
             microphoneSending = false;
         }
         updateAnimationState();
+    }
+
+    void setMuted(boolean muted) {
+        if (isMuted == muted) return;
+        isMuted = muted;
+        invalidate();
     }
 
     private BubbleLogoStatePolicy.Mode visualMode() {
@@ -639,6 +646,26 @@ final class FluidBubbleView extends View {
                     "#818CF8",
                     210,
                     82f);
+        }
+
+        // High-contrast LIVE / MUTED outer ring so active call state is unmistakable on any background.
+        if (nativeVoiceState == 1 || nativeVoiceState == 2) {
+            ringPaint.setStyle(Paint.Style.STROKE);
+            ringPaint.setStrokeWidth(Math.max(4f, radius * 0.14f));
+            if (isMuted) {
+                drawFullRing(canvas, ring, "#F43F5E", 255);
+                markPaint.setStyle(Paint.Style.STROKE);
+                markPaint.setStrokeCap(Paint.Cap.ROUND);
+                markPaint.setStrokeWidth(Math.max(3.5f, radius * 0.12f));
+                markPaint.setColor(Color.parseColor("#FDA4AF"));
+                markPaint.setAlpha(245);
+                float d = radius * 0.42f;
+                canvas.drawLine(cx - d, cy - d, cx + d, cy + d, markPaint);
+            } else if (nativeVoiceState == 2) {
+                drawFullRing(canvas, ring, "#2DD4BF", 250);
+            } else {
+                drawFullRing(canvas, ring, "#10B981", 245);
+            }
         }
     }
 

@@ -313,6 +313,19 @@ public class FloatingBubbleManager {
         showCompactStatus(title, detail);
     }
 
+    private static boolean isLowValueBubbleChip(String text) {
+        if (text == null) return true;
+        String s = text.trim();
+        return s.equals("聽到了")
+                || s.equals("Heard")
+                || s.equals("Listening")
+                || s.equals("正在聆聽")
+                || s.equals("語音通話中")
+                || s.equals("待命")
+                || s.contains("已連線，直接說話")
+                || s.contains("正在連線 Gemini Live");
+    }
+
     public void showCompactStatus(final String title, final String detail) {
         showRuntimeUiState(RuntimeUiState.fromLegacy(title, detail));
     }
@@ -356,6 +369,10 @@ public class FloatingBubbleManager {
                         || body.startsWith(heading)
                         ? "" : body;
                 if (primary.isEmpty()) return;
+                // Suppress low-information chatter chips (like "聽到了") so the bubble stays clean.
+                if (!resolved.isError() && isLowValueBubbleChip(primary)) {
+                    return;
+                }
 
                 String message = secondary.isEmpty()
                         ? primary : primary + " · " + secondary;
@@ -1616,6 +1633,7 @@ public class FloatingBubbleManager {
                     bubbleView.setAgentPhase(bubbleAgentPhase);
                     bubbleView.setAgentNeedsAttention(bubbleAgentNeedsAttention);
                     bubbleView.setNativeVoiceState(bubbleNativeVoiceState);
+                    bubbleView.setMuted(NativeLiveService.isAgentMuted());
 
                     bubbleContainer.addView(
                             bubbleView,
@@ -2111,6 +2129,9 @@ public class FloatingBubbleManager {
 
             @Override public void onToggleMute() {
                 boolean muted = NativeLiveService.toggleAgentMute();
+                if (bubbleView != null) {
+                    bubbleView.setMuted(muted);
+                }
                 showCompactStatus(
                         muted ? "已靜音" : "已取消靜音",
                         "");
@@ -2332,6 +2353,7 @@ public class FloatingBubbleManager {
                                     : (active ? 1 : 0));
                     bubbleNativeVoiceState = voiceState;
                     bubbleView.setNativeVoiceState(voiceState);
+                    bubbleView.setMuted(active && NativeLiveService.isAgentMuted());
                     if (!active) {
                         bubbleView.setMicrophoneActivity(-96d, false);
                         bubbleMicHeardLatch = false;
@@ -2360,7 +2382,8 @@ public class FloatingBubbleManager {
                     }
                 } else if (!active && lastLiveStripActive) {
                     lastLiveStripActive = false;
-                    collapseBubbleActions(true);
+                    collapseBubbleActions(false);
+                    hideBubble();
                 } else {
                     refreshBubbleActionStripIfShowing();
                 }
