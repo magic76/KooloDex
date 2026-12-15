@@ -751,6 +751,52 @@ public class NativeLiveService extends Service {
         return live != null && live.isSetupReady() && live.sendText(text.trim());
     }
 
+    /** Compatibility bridge for Accessibility wake controls. Never starts a service. */
+    static void suspendIdleWakeIfRunning() {
+        NativeLiveService running = instance;
+        if (running == null) return;
+        running.visualHandler.post(new Runnable() {
+            @Override public void run() {
+                running.externalMicSuspended = true;
+                running.externalMicAutoYield = false;
+                running.externalRecordingCount = 0;
+                running.externalMicReason = "Explicit wake suspension";
+                running.visualHandler.removeCallbacks(running.externalMicResumeRunnable);
+                running.wakeHealthState = "SUSPENDED";
+                running.visualHandler.removeCallbacks(running.wakeHealthRunnable);
+                running.visualHandler.removeCallbacks(running.wakeSlowProbeRunnable);
+                running.stopIdleWakeWord();
+                running.updateForegroundNotification("喚醒監聽已暫停");
+            }
+        });
+    }
+
+    /** Compatibility bridge for Accessibility wake controls. Never starts a service. */
+    static void resumeIdleWakeIfRunning() {
+        NativeLiveService running = instance;
+        if (running == null) return;
+        running.visualHandler.post(new Runnable() {
+            @Override public void run() {
+                running.visualHandler.removeCallbacks(running.externalMicResumeRunnable);
+                running.externalMicSuspended = false;
+                running.externalMicAutoYield = false;
+                running.externalRecordingCount = 0;
+                running.externalMicReason = "";
+                if (running.alwaysOnEnabled && !active) {
+                    running.updateForegroundNotification("正在等待喚醒詞「" + AppConfig.getWakePhrase(running) + "」");
+                    running.wakeHealthState = "STARTING";
+                    running.resetWakeHealthBaseline("external mic resumed");
+                    running.visualHandler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            running.startIdleWakeWord();
+                            running.armWakeHealthWatchdog();
+                        }
+                    }, 250L);
+                }
+            }
+        });
+    }
+
     private static boolean startServiceAction(Context context, String action, boolean foreground) {
         if (context == null) return false;
         Intent intent = new Intent(context, NativeLiveService.class).setAction(action);
