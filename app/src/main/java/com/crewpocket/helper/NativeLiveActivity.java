@@ -127,7 +127,7 @@ public class NativeLiveActivity extends Activity {
         headerRow.addView(backBtn);
 
         TextView title = new TextView(this);
-        title.setText(I18n.get(this, "Live 控制台", "Live Console"));
+        title.setText(I18n.get(this, "Crew 助理", "Crew Assistant"));
         title.setTextSize(18);
         title.setTextColor(CrewTheme.TEXT_PRIMARY);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -136,7 +136,7 @@ public class NativeLiveActivity extends Activity {
         root.addView(headerRow);
 
         TextView note = new TextView(this);
-        note.setText(I18n.get(this, "開始對話、查看連線狀態，並調整通話中的即時控制。", "Start a conversation, check connection status, and adjust live controls."));
+        note.setText(I18n.get(this, "直接說出你想做的事。", "Tell Crew what you want to do."));
         note.setTextSize(11);
         note.setTextColor(CrewTheme.TEXT_SECONDARY);
         note.setPadding(0, dp(4), 0, dp(18));
@@ -239,6 +239,10 @@ public class NativeLiveActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         controlCard.addView(controlHeader);
 
+        LinearLayout advancedControls = new LinearLayout(this);
+        advancedControls.setOrientation(LinearLayout.VERTICAL);
+        advancedControls.setVisibility(View.GONE);
+
         LinearLayout controlActions = new LinearLayout(this);
         controlActions.setOrientation(LinearLayout.HORIZONTAL);
         controlActions.setGravity(Gravity.CENTER_VERTICAL);
@@ -259,14 +263,14 @@ public class NativeLiveActivity extends Activity {
         LinearLayout.LayoutParams controlActionsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         controlActionsLp.setMargins(0, dp(8), 0, dp(10));
-        controlCard.addView(controlActions, controlActionsLp);
+        advancedControls.addView(controlActions, controlActionsLp);
 
         outputButton = makeControlButton();
         outputButton.setTextSize(11);
         LinearLayout.LayoutParams outputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
         outputLp.setMargins(0, 0, 0, dp(10));
-        controlCard.addView(outputButton, outputLp);
+        advancedControls.addView(outputButton, outputLp);
 
         LinearLayout noiseRow = new LinearLayout(this);
         noiseRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -287,7 +291,7 @@ public class NativeLiveActivity extends Activity {
         noiseLevelText.setTextColor(CrewTheme.TEAL_300);
         noiseLevelText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         noiseRow.addView(noiseLevelText, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        controlCard.addView(noiseRow);
+        advancedControls.addView(noiseRow);
 
         LinearLayout interruptionRow = new LinearLayout(this);
         interruptionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -308,7 +312,7 @@ public class NativeLiveActivity extends Activity {
         interruptionLevelText.setTextColor(CrewTheme.INDIGO_400);
         interruptionLevelText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         interruptionRow.addView(interruptionLevelText, new LinearLayout.LayoutParams(dp(34), dp(36)));
-        controlCard.addView(interruptionRow);
+        advancedControls.addView(interruptionRow);
 
         LinearLayout agentRow = new LinearLayout(this);
         agentRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -329,7 +333,7 @@ public class NativeLiveActivity extends Activity {
         agentStepsText.setTextColor(CrewTheme.CYAN_400);
         agentStepsText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         agentRow.addView(agentStepsText, new LinearLayout.LayoutParams(dp(40), dp(36)));
-        controlCard.addView(agentRow);
+        advancedControls.addView(agentRow);
 
         stopAgentButton = makeControlButton();
         stopAgentButton.setText(I18n.get(this, "■ 停止任務", "■ Stop task"));
@@ -345,7 +349,7 @@ public class NativeLiveActivity extends Activity {
         microphoneMeterText.setTextSize(10);
         microphoneMeterText.setTextColor(CrewTheme.TEXT_MUTED);
         microphoneMeterText.setPadding(0, dp(2), 0, 0);
-        controlCard.addView(microphoneMeterText);
+        advancedControls.addView(microphoneMeterText);
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -372,7 +376,7 @@ public class NativeLiveActivity extends Activity {
         textCard.setBackground(CrewTheme.createCard(this, CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 16));
 
         textInput = new EditText(this);
-        textInput.setHint(I18n.get(this, "文字輸入測試（例如：「看我現在螢幕上有什麼？」）", "Type text command (e.g., 'What is on my screen?')"));
+        textInput.setHint(I18n.get(this, "輸入指令（例如：「看我現在螢幕上有什麼？」）", "Type text command (e.g., 'What is on my screen?')"));
         textInput.setHintTextColor(CrewTheme.TEXT_MUTED);
         textInput.setTextColor(CrewTheme.TEXT_PRIMARY);
         textInput.setTextSize(12);
@@ -383,7 +387,7 @@ public class NativeLiveActivity extends Activity {
         textCard.addView(textInput);
 
         textSendButton = new Button(this);
-        textSendButton.setText(I18n.get(this, "💬 傳送文字至 Live 通話", "💬 Send Text to Live Session"));
+        textSendButton.setText(I18n.get(this, "送出", "Send"));
         textSendButton.setTextSize(12);
         textSendButton.setTextColor(CrewTheme.TEXT_PRIMARY);
         textSendButton.setBackground(CrewTheme.createCard(this, CrewTheme.BG_ELEVATED, CrewTheme.BORDER_INDIGO, 10));
@@ -391,8 +395,6 @@ public class NativeLiveActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
         sendLp.setMargins(0, dp(8), 0, 0);
         textCard.addView(textSendButton, sendLp);
-
-        root.addView(textCard);
 
         // ── 7. Transcript Area ──
         TextView transcriptTitle = new TextView(this);
@@ -414,6 +416,7 @@ public class NativeLiveActivity extends Activity {
         LinearLayout.LayoutParams transcriptLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         root.addView(transcript, transcriptLp);
+        root.addView(textCard);
 
         LinearLayout diagnosticCard = new LinearLayout(this);
         diagnosticCard.setOrientation(LinearLayout.VERTICAL);
@@ -438,7 +441,21 @@ public class NativeLiveActivity extends Activity {
         diagnosticText.setTextColor(CrewTheme.TEXT_MUTED);
         diagnosticText.setPadding(dp(4), dp(6), dp(4), 0);
         diagnosticCard.addView(diagnosticText);
-        root.addView(diagnosticCard);
+        advancedControls.addView(diagnosticCard);
+        Button advancedToggle = makeControlButton();
+        advancedToggle.setText(I18n.get(this, "進階通話設定 ▾", "Advanced call settings ▾"));
+        advancedToggle.setOnClickListener(v -> {
+            boolean expand = advancedControls.getVisibility() != View.VISIBLE;
+            advancedControls.setVisibility(expand ? View.VISIBLE : View.GONE);
+            advancedToggle.setText(expand
+                    ? I18n.get(this, "進階通話設定 ▴", "Advanced call settings ▴")
+                    : I18n.get(this, "進階通話設定 ▾", "Advanced call settings ▾"));
+        });
+        LinearLayout.LayoutParams advancedLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        advancedLp.setMargins(0, dp(16), 0, 0);
+        root.addView(advancedToggle, advancedLp);
+        root.addView(advancedControls);
 
         setContentView(scroll);
 
@@ -452,7 +469,7 @@ public class NativeLiveActivity extends Activity {
         textSendButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String text = textInput.getText().toString().trim();
-                if (text.isEmpty()) { updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "請先輸入測試文字", "Please enter text first")); return; }
+                if (text.isEmpty()) { updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "請先輸入指令", "Please enter a command first")); return; }
                 if (client == null || !client.isRunning()) { updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "請先開始 Gemini Live 通話", "Please start Live Call first")); return; }
                 if (client.sendText(text)) {
                     textInput.setText("");
