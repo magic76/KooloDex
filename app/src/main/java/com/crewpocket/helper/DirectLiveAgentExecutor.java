@@ -526,32 +526,29 @@ final class DirectLiveAgentExecutor {
         int sw = Math.max(1, nodesResp.optInt("screenWidth", lastScreenWidth));
         int sh = Math.max(1, nodesResp.optInt("screenHeight", lastScreenHeight));
 
-        for (int i = 0; i < nodes.length() && result.size() < MAX_SOM_ELEMENTS; i++) {
+        final class RawNode {
+            final String label;
+            final String cls;
+            final int left, top, right, bottom;
+            final boolean clickable, editable;
+
+            RawNode(String label, String cls, int left, int top, int right, int bottom,
+                    boolean clickable, boolean editable) {
+                this.label = label;
+                this.cls = cls;
+                this.left = left;
+                this.top = top;
+                this.right = right;
+                this.bottom = bottom;
+                this.clickable = clickable;
+                this.editable = editable;
+            }
+        }
+
+        List<RawNode> all = new ArrayList<>();
+        for (int i = 0; i < nodes.length(); i++) {
             JSONObject n = nodes.optJSONObject(i);
             if (n == null) continue;
-            boolean clickable = n.optBoolean("clickable", false);
-            boolean editable = n.optBoolean("editable", false);
-            String text = n.optString("text", "").trim();
-            String desc = n.optString("desc", "").trim();
-            String label = !text.isEmpty() ? text : desc;
-            if (label.isEmpty()) continue;
-
-            // Filter out Google Maps "insert suggestion" arrow noise and non-clickable subtitle bloat
-            if (label.contains("在搜尋列中輸入建議") || label.contains("Insert suggestion")) {
-                continue;
-            }
-            if (!clickable && !editable) {
-                // Skip non-clickable generic subtitles like "歌曲 • JOLIN蔡依林" or "藝人" that burn SoM slots
-                if (label.startsWith("歌曲") || label.startsWith("專輯") || label.startsWith("播放列表")
-                        || label.equals("藝人") || label.startsWith("Song") || label.startsWith("Album")
-                        || label.startsWith("Playlist") || label.equals("Artist")) {
-                    continue;
-                }
-            }
-            if (!clickable && !editable && label.length() < 2) {
-                continue;
-            }
-
             JSONObject b = n.optJSONObject("bounds");
             if (b == null) continue;
             int left = b.optInt("left", 0);
@@ -562,32 +559,114 @@ final class DirectLiveAgentExecutor {
             int h = bottom - top;
             if (w < 18 || h < 18) continue;
             if (right <= 0 || bottom <= 0 || left >= sw || top >= sh) continue;
-            // Skip full-screen root containers
             if (w > sw * 0.96 && h > sh * 0.85) continue;
 
-            // Deduplicate overlapping identical center
-            int cx = (left + right) / 2;
-            int cy = (top + bottom) / 2;
-            boolean dup = false;
-            for (SomElement existing : result) {
-                if (Math.abs(existing.centerX() - cx) < 28
-                        && Math.abs(existing.centerY() - cy) < 28) {
-                    dup = true;
-                    break;
+            boolean clickable = n.optBoolean("clickable", false);
+            boolean editable = n.optBoolean("editable", false);
+            String text = n.optString("text", "").trim();
+            String desc = n.optString("desc", "").trim();
+            String label = !text.isEmpty() ? text : desc;
+            if (label.contains("在搜尋列中輸入建議") || label.contains("Insert suggestion")) {
+                continue;
+            }
+            if (!clickable && !editable && label.isEmpty()) continue;
+            all.add(new RawNode(label, n.optString("class", ""), left, top, right, bottom, clickable, editable));
+        }
+
+        // Pass 1: Collect clickable/editable containers first (1 row = 1 clean #id).
+        for (RawNode rn : all) {
+            if (result.size() >= MAX_SOM_ELEMENTS) break;
+            if (!rn.clickable && !rn.editable) continue;
+            int w = rn.right - rn.left;
+            int h = rn.bottom - rn.top;
+            // Skip large scrollable list wrappers so individual rows inside them get numbered.
+            if (!rn.editable && w > sw * 0.85 && h > sh * 0.42) continue;
+
+            String label = rn.label;
+            if (label.isEmpty() || isNoiseLabel(label)) {
+                for (RawNode child : all) {
+                    if (child == rn || child.label.isEmpty() || isNoiseLabel(child.label)) continue;
+                    if (child.left >= rn.left - 6 && child.right <= rn.right + 6
+                            && child.top >= rn.top - 6 && child.bottom <= rn.bottom + 6) {
+                        label = child.label;
+                        break;
+                    }
                 }
             }
-            if (dup) continue;
+            if (label.isEmpty() || isNoiseLabel(label)) continue;
 
-            String cls = n.optString("class", "");
-            String role = editable ? "input" : (cls.contains("Button") ? "btn" : "item");
+            int cx = (rn.left + rn.right) / 2;
+            int cy = (rn.top + rn.bottom) / 2;
+            if (hasNearbyCenter(result, cx, cy)) continue;
+
+            String role = rn.editable ? "input" : (rn.cls.contains("Button") ? "btn" : "item");
             result.add(new SomElement(
                     result.size() + 1,
                     truncate(label.replace('\n', ' '), 48),
                     role,
-                    left, top, right, bottom,
-                    editable, clickable));
+                    rn.left, rn.top, rn.right, rn.bottom,
+                    rn.editable, rn.clickable));
+        }
+
+        // Pass 2: Add standalone non-clickable text only if NOT already inside a clickable row.
+        for (RawNode rn : all) {
+            if (result.size() >= MAX_SOM_ELEMENTS) break;
+            if (rn.clickable || rn.editable) continue;
+            if (rn.label.length() < 2 || isNoiseLabel(rn.label)) continue;
+            if (isContainedInAnyClickable(result, rn.left, rn.top, rn.right, rn.bottom)) continue;
+
+            int cx = (rn.left + rn.right) / 2;
+            int cy = (rn.top + rn.bottom) / 2;
+            if (hasNearbyCenter(result, cx, cy)) continue;
+
+            result.add(new SomElement(
+                    result.size() + 1,
+                    truncate(rn.label.replace('\n', ' '), 48),
+                    "item",
+                    rn.left, rn.top, rn.right, rn.bottom,
+                    false, false));
         }
         return result;
+    }
+
+    private static boolean hasNearbyCenter(List<SomElement> list, int cx, int cy) {
+        for (SomElement existing : list) {
+            if (Math.abs(existing.centerX() - cx) < 28
+                    && Math.abs(existing.centerY() - cy) < 28) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isContainedInAnyClickable(
+            List<SomElement> clickableList, int left, int top, int right, int bottom) {
+        for (SomElement c : clickableList) {
+            if (!c.clickable && !c.editable) continue;
+            if (left >= c.left - 6 && right <= c.right + 6
+                    && top >= c.top - 6 && bottom <= c.bottom + 6) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNoiseLabel(String label) {
+        if (label == null) return true;
+        String s = label.trim();
+        if (s.isEmpty()) return true;
+        // Generic media subtitles
+        if (s.startsWith("歌曲") || s.startsWith("專輯") || s.startsWith("播放列表")
+                || s.equals("藝人") || s.startsWith("Song") || s.startsWith("Album")
+                || s.startsWith("Playlist") || s.equals("Artist")) {
+            return true;
+        }
+        // Pure group member counts / unread badges like "(2,320)", "(12)", "999+", "15"
+        if (s.matches("^\\(?[0-9,]+\\)?\\+?$")) return true;
+        // Pure timestamps like "15:39", "上午 9:21", "下午 3:40", "昨天", "Yesterday"
+        if (s.matches("^(上午|下午|AM|PM)?\\s*\\d{1,2}:\\d{2}(\\s*(AM|PM))?$")) return true;
+        if (s.equals("昨天") || s.equalsIgnoreCase("yesterday")) return true;
+        return false;
     }
 
     private static int[] findRawEditableCenter(JSONObject nodesResp) {

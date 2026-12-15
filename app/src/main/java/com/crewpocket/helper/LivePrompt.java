@@ -19,6 +19,7 @@ final class LivePrompt {
             + "3. see_screen: Look at the current screen if you need to read or check something.\n"
             + "EXECUTION RULES:\n"
             + "- Keep calling tools step-by-step until the user's goal is ACTUALLY finished. Do NOT stop after opening an app or searching if the user asked to play a song, open an item, or complete a task.\n"
+            + "- When looking for a specific chat/group/contact or song in apps like LINE or Apple Music, prefer screen_action(action='search', text=...) first instead of scrolling through long lists.\n"
             + "- For playing music (e.g. Apple Music): open_app -> search(song/artist) -> check the screenshot to confirm the requested song/artist actually appears -> tap that song or Play button. Never claim done just because audioPlaying is true if the screenshot does NOT show the requested song!\n"
             + "- Stay quiet or very brief between steps; do NOT narrate tool calls. Only speak a short confirmation when done, or ask ONE clear short question if the user must choose.\n"
             + "- SAFETY: Never delete data, make payments, change passwords/OTPs, or send messages to someone without asking the user to confirm first.\n"
