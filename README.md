@@ -32,7 +32,7 @@ The internal Accessibility bridge is loopback-only and token-gated. The model pr
 
 ## Getting started
 
-1. Install a trusted, correctly signed build (see [Releases](https://github.com/magic76/crew-helper/releases) if a release is available), or build locally.
+1. Install a trusted, correctly signed build (see [Releases](https://github.com/magic76/KooloDex/releases) if a release is available), or build locally.
 2. Create your own [Gemini API key](https://aistudio.google.com/apikey) and enter it in the app settings. Model availability, quotas and billing depend on your Google account.
 3. Review the Accessibility disclosure, then enable permissions needed for your use: microphone, Accessibility, and optionally overlay, camera and wake-word detection.
 4. Open the assistant and try a simple task. Verify important actions yourself. Revoke permissions or stop the assistant whenever needed.
@@ -42,15 +42,15 @@ The internal Accessibility bridge is loopback-only and token-gated. The model pr
 The Gradle build is the supported CI path. Requirements: JDK 17, Gradle 9.6.0, Android SDK with platform and build tools 37.0.0, and an ARM64 Android device (minSdk 24). Configure the Android SDK via your normal Android Studio/Gradle setup.
 
 ```sh
-git clone https://github.com/magic76/crew-helper.git
-cd crew-helper
+git clone https://github.com/magic76/KooloDex.git
+cd KooloDex
 gradle assembleDebug
 bash scripts/validate_removed_privileged_background.sh
 bash scripts/run_agent_runtime_tests.sh
 gradle assembleRelease bundleRelease
 ```
 
-APK/AAB output is under `app/build/outputs/`. Release artifacts require appropriate signing before installation or store distribution. A Gradle wrapper is not currently included. The legacy Termux `build.sh` path has additional native dependencies and is not the verified CI path. If using that legacy path, first run `git submodule update --init third_party/oboe` to fetch the pinned native audio source. See [Actions](https://github.com/magic76/crew-helper/actions) for build results.
+APK/AAB output is under `app/build/outputs/`. Release artifacts require appropriate signing before installation or store distribution. A Gradle wrapper is not currently included. The legacy Termux `build.sh` path has additional native dependencies and is not the verified CI path. If using that legacy path, first run `git submodule update --init third_party/oboe` to fetch the pinned native audio source. See [Actions](https://github.com/magic76/KooloDex/actions) for build results.
 
 ## Privacy and limitations
 
