@@ -171,7 +171,7 @@ final class LiveVisionController {
             float textSize = Math.max(24f, imgW * 0.032f);
             textPaint.setTextSize(textSize);
 
-            int maxMarks = Math.min(20, candidates.length());
+            int maxMarks = Math.min(40, candidates.length());
             for (int i = 0; i < maxMarks; i++) {
                 JSONObject cand = candidates.optJSONObject(i);
                 if (cand == null) continue;

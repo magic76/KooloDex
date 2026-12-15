@@ -25,7 +25,7 @@ import java.util.Locale;
  */
 final class DirectLiveAgentExecutor {
     private static final String TAG = "CrewDirectAgent";
-    private static final int MAX_SOM_ELEMENTS = 20;
+    private static final int MAX_SOM_ELEMENTS = 40;
 
     interface StatusCallback {
         void onStatus(String message);
@@ -287,15 +287,19 @@ final class DirectLiveAgentExecutor {
             }
         } else if (!target.isEmpty()) {
             SomElement matched = findByLabel(snapshot, target);
-            if (matched == null) {
-                JSONObject fresh = runtime.get("/nodes");
-                snapshot = extractSomElements(fresh);
-                matched = findByLabel(snapshot, target);
-            }
             if (matched != null) {
                 tapX = matched.centerX();
                 tapY = matched.centerY();
                 tappedLabel = matched.label;
+            } else {
+                // Scan ALL raw /nodes (uncapped!) so items beyond MAX_SOM_ELEMENTS can always be tapped by label.
+                JSONObject fresh = runtime.get("/nodes");
+                int[] rawCenter = findRawLabelCenter(fresh, target);
+                if (rawCenter != null) {
+                    tapX = rawCenter[0];
+                    tapY = rawCenter[1];
+                    tappedLabel = target;
+                }
             }
         }
 
@@ -445,9 +449,17 @@ final class DirectLiveAgentExecutor {
             String label = !text.isEmpty() ? text : desc;
             if (label.isEmpty()) continue;
 
-            // Filter out Google Maps "insert suggestion" arrow noise
+            // Filter out Google Maps "insert suggestion" arrow noise and non-clickable subtitle bloat
             if (label.contains("在搜尋列中輸入建議") || label.contains("Insert suggestion")) {
                 continue;
+            }
+            if (!clickable && !editable) {
+                // Skip non-clickable generic subtitles like "歌曲 • JOLIN蔡依林" or "藝人" that burn SoM slots
+                if (label.startsWith("歌曲") || label.startsWith("專輯") || label.startsWith("播放列表")
+                        || label.equals("藝人") || label.startsWith("Song") || label.startsWith("Album")
+                        || label.startsWith("Playlist") || label.equals("Artist")) {
+                    continue;
+                }
             }
             if (!clickable && !editable && label.length() < 2) {
                 continue;
@@ -571,6 +583,30 @@ final class DirectLiveAgentExecutor {
             return null;
         }
         return new int[]{(left + right) / 2, (top + bottom) / 2};
+    }
+
+    private static int[] findRawLabelCenter(JSONObject nodesResp, String target) {
+        if (nodesResp == null || target == null || target.trim().isEmpty()) return null;
+        JSONArray nodes = nodesResp.optJSONArray("nodes");
+        if (nodes == null) return null;
+        String lowTarget = target.trim().toLowerCase(Locale.ROOT);
+        int[] partial = null;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            String text = n.optString("text", "").trim();
+            String desc = n.optString("desc", "").trim();
+            String label = !text.isEmpty() ? text : desc;
+            if (label.isEmpty()) continue;
+            int[] c = validBoundsCenter(n);
+            if (c == null) continue;
+            String low = label.toLowerCase(Locale.ROOT);
+            if (low.equals(lowTarget)) return c;
+            if (partial == null && (low.contains(lowTarget) || (low.length() >= 2 && lowTarget.contains(low)))) {
+                partial = c;
+            }
+        }
+        return partial;
     }
 
     private static SomElement findByLabel(List<SomElement> elements, String target) {
