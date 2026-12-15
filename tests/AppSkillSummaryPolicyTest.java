@@ -15,6 +15,14 @@ public final class AppSkillSummaryPolicyTest {
                 || !"Select search result".equals(AppSkillSummaryPolicy.scopeLabel("SEARCH:RESULT", true))) {
             throw new AssertionError("Scope labels must not overstate verified operations");
         }
+        if (!"開啟 App → 搜尋 → 點擊播放".equals(AppSkillSummaryPolicy.patternLabel(
+                "OPEN_APP > SEARCH_QUERY > TAP_PLAY_CONTROL", false))) {
+            throw new AssertionError("Verified pattern should be readable");
+        }
+        if (!"Other step".equals(AppSkillSummaryPolicy.patternLabel("UNKNOWN_TOKEN", true))
+                || !"".equals(AppSkillSummaryPolicy.patternLabel("", true))) {
+            throw new AssertionError("Unknown patterns must not imply an action");
+        }
         System.out.println("PASS AppSkillSummaryPolicyTest");
     }
     private static void check(boolean expected, String type, boolean enabled,

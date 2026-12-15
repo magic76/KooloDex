@@ -21,6 +21,7 @@ import android.widget.Toast;
 /** Developer-facing, sanitized view of Crew Experience and runtime traces. */
 public class AgentInspectorActivity extends Activity {
     private TextView reportView;
+    private boolean recentTasksMode;
 
     private int dp(float value) {
         return CrewTheme.dp(this, value);
@@ -33,6 +34,12 @@ public class AgentInspectorActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(CrewTheme.BG_PRIMARY);
             getWindow().setNavigationBarColor(CrewTheme.BG_PRIMARY);
+        }
+
+        recentTasksMode = getIntent().getBooleanExtra("crew.show_recent_tasks", false);
+        if (recentTasksMode) {
+            renderRecentTasks();
+            return;
         }
 
         LinearLayout root = new LinearLayout(this);
@@ -312,8 +319,52 @@ public class AgentInspectorActivity extends Activity {
                 + AgentInspectorStore.buildReport(this);
     }
 
+    private void renderRecentTasks() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(CrewTheme.BG_PRIMARY);
+        root.setPadding(dp(18), dp(18), dp(18), dp(18));
+
+        TextView title = new TextView(this);
+        title.setText(I18n.get(this, "最近任務", "Recent tasks"));
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(CrewTheme.TEXT_PRIMARY);
+        root.addView(title);
+        TextView note = new TextView(this);
+        note.setText(I18n.get(this, "最後一筆任務與最近操作 · 僅本機診斷摘要",
+                "Latest task and recent activity · local diagnostic summary only"));
+        note.setTextColor(CrewTheme.TEXT_SECONDARY);
+        note.setTextSize(14);
+        note.setPadding(0, dp(6), 0, dp(14));
+        root.addView(note);
+        ScrollView scroll = new ScrollView(this);
+        reportView = new TextView(this);
+        reportView.setTextColor(CrewTheme.TEXT_PRIMARY);
+        reportView.setTextSize(15);
+        reportView.setLineSpacing(dp(5), 1.08f);
+        reportView.setPadding(dp(16), dp(16), dp(16), dp(16));
+        reportView.setBackground(CrewTheme.createCard(this, CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 16));
+        scroll.addView(reportView);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        Button details = smallButton(I18n.get(this, "進階診斷", "Advanced diagnostics"));
+        details.setOnClickListener(v -> startActivity(new Intent(this, AgentInspectorActivity.class)));
+        root.addView(details, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        LinearLayout actions = new LinearLayout(this);
+        Button refresh = smallButton(I18n.get(this, "重新整理", "Refresh"));
+        refresh.setOnClickListener(v -> refreshReport());
+        actions.addView(refresh, actionLp());
+        Button close = smallButton(I18n.get(this, "返回", "Back"));
+        close.setOnClickListener(v -> finish());
+        actions.addView(close, actionLp());
+        root.addView(actions);
+        setContentView(root);
+        refreshReport();
+    }
+
     private void refreshReport() {
-        if (reportView != null) reportView.setText(buildFullReport());
+        if (reportView != null) reportView.setText(recentTasksMode
+                ? AgentInspectorStore.buildRecentTaskSummary(this) : buildFullReport());
     }
 
     private void runModelDiagnostic(Button button) {

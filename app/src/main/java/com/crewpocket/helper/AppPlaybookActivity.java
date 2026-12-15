@@ -206,7 +206,7 @@ public class AppPlaybookActivity extends Activity {
 
         Button add = new Button(this);
         add.setAllCaps(false);
-        add.setText(I18n.get(this, "＋ 教 Crew 新操作", "+ Teach Crew an action"));
+        add.setText(I18n.get(this, "＋ 新增操作提示", "+ Add action guidance"));
         add.setTextSize(13);
         add.setTypeface(Typeface.DEFAULT_BOLD);
         add.setTextColor(Color.WHITE);
@@ -461,6 +461,39 @@ public class AppPlaybookActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), dp(8), dp(18), dp(8));
         scroll.addView(root);
+
+        TextView verifiedTitle = sectionLabel(I18n.get(this, "已驗證的操作", "VERIFIED ACTIONS"));
+        root.addView(verifiedTitle);
+        JSONArray verified = new RefinedMemoryStore(this).dumpForDebug();
+        int verifiedCount = 0;
+        boolean en = I18n.isEn(this);
+        for (int i = 0; i < verified.length(); i++) {
+            JSONObject item = verified.optJSONObject(i);
+            if (item == null || !packageName.equals(item.optString("packageName", ""))
+                    || !AppSkillSummaryPolicy.isVerifiedProcedure(item.optString("type", ""),
+                        item.optBoolean("enabled", false), item.optString("state", ""),
+                        item.optInt("successCount", 0), item.optLong("lastVerifiedAt", 0L))) continue;
+            String scope = item.optString("scope", "");
+            if (!RefinedMemoryPolicy.isEligibleScope(scope)) continue;
+            verifiedCount++;
+            TextView action = bodyText(AppSkillSummaryPolicy.scopeLabel(scope, en));
+            action.setTextSize(15);
+            action.setTextColor(CrewTheme.TEAL_300);
+            action.setTypeface(Typeface.DEFAULT_BOLD);
+            root.addView(action);
+            String path = AppSkillSummaryPolicy.patternLabel(item.optString("pattern", ""), en);
+            String date = new java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault())
+                    .format(new java.util.Date(item.optLong("lastVerifiedAt", 0L)));
+            TextView proof = bodyText((path.isEmpty() ? "" : path + "\n")
+                    + (en ? "Verified successes: " : "驗證成功：") + item.optInt("successCount", 0)
+                    + (en ? " · Last verified: " : " 次 · 最近驗證：") + date);
+            proof.setTextSize(13);
+            proof.setPadding(0, dp(4), 0, dp(12));
+            root.addView(proof);
+        }
+        if (verifiedCount == 0) root.addView(bodyText(I18n.get(this,
+                "尚無已驗證操作。自訂提示與快速入口不代表已學會。",
+                "No verified actions yet. Guidance and shortcuts do not prove learning.")));
 
         TextView pkg = new TextView(this);
         pkg.setText(packageName);
