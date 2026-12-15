@@ -194,7 +194,7 @@ public class MainActivity extends Activity
         root.removeAllViews();
 
         TextView title = new TextView(this);
-        title.setText("Crew Helper");
+        title.setText("KooloDex");
         title.setTextSize(24);
         title.setTextColor(CrewTheme.TEXT_PRIMARY);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -874,7 +874,7 @@ public class MainActivity extends Activity
         }
 
         TextView version = new TextView(this);
-        version.setText("Crew Helper " + appVersionSummary());
+        version.setText("KooloDex " + appVersionSummary());
         version.setTextSize(9.5f);
         version.setTextColor(CrewTheme.TEXT_DISABLED);
         version.setTypeface(Typeface.MONOSPACE);
@@ -892,7 +892,7 @@ public class MainActivity extends Activity
         footer.setPadding(0, dp(24), 0, dp(8));
 
         TextView footerBrand = new TextView(this);
-        footerBrand.setText("CREW HELPER · TACTICAL COMPANION");
+        footerBrand.setText("KooloDex · TACTICAL COMPANION");
         footerBrand.setTextSize(10);
         footerBrand.setTypeface(Typeface.MONOSPACE);
         footerBrand.setTextColor(CrewTheme.TEXT_MUTED);
@@ -1076,7 +1076,7 @@ public class MainActivity extends Activity
         String modelLabel = LiveModelSelection.resolve(AppConfig.getLiveModelId(this)).label;
         new android.app.AlertDialog.Builder(this)
             .setTitle(I18n.get(this, "診斷資訊", "Diagnostics"))
-            .setMessage("Crew Helper" + (version.isEmpty() ? "" : " " + version)
+            .setMessage("KooloDex" + (version.isEmpty() ? "" : " " + version)
                 + "\nLive Model: " + modelLabel
                 + "\n\n" + I18n.get(this, "無障礙服務：", "Accessibility: ") + state
                 + "\nLive Service: " + (NativeLiveService.isActive() ? "Active" : "Idle")
@@ -1165,8 +1165,8 @@ public class MainActivity extends Activity
         TextView bodyView = new TextView(this);
         bodyView.setText(I18n.get(
                 this,
-                "確定要關閉 Crew Helper 的無障礙「螢幕操作」服務嗎？\n\n關閉後將暫停螢幕感知與輔助點擊，之後隨時可再從首頁重新開啟。",
-                "Turn off Crew Helper's Accessibility screen actions service?\n\nScreen awareness and assisted tapping will stop until you enable it again from Home."));
+                "確定要關閉 KooloDex 的無障礙「螢幕操作」服務嗎？\n\n關閉後將暫停螢幕感知與輔助點擊，之後隨時可再從首頁重新開啟。",
+                "Turn off KooloDex's Accessibility screen actions service?\n\nScreen awareness and assisted tapping will stop until you enable it again from Home."));
         bodyView.setTextSize(12);
         bodyView.setTextColor(CrewTheme.TEXT_SECONDARY);
         bodyView.setLineSpacing(dp(2), 1.15f);
