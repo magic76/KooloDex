@@ -2193,6 +2193,23 @@ public class FloatingBubbleManager {
         }
     }
 
+    private boolean ensureFeaturePermission(String permission, String extra) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || context.checkSelfPermission(permission)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            android.content.Intent intent = new android.content.Intent(context, MainActivity.class);
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            intent.putExtra(extra, true);
+            context.startActivity(intent);
+        } catch (Exception ignored) {
+            showCompactStatus("需要權限", "請在 Crew Helper 的手機能力設定中授權");
+        }
+        return false;
+    }
+
     private void toggleNativeLive() {
         try {
             if (nativeLiveRequested || NativeLiveService.isActive()) {
@@ -2200,6 +2217,8 @@ public class FloatingBubbleManager {
                 NativeLiveService.stop(context);
                 updateNativeLiveStatus("正在結束語音通話", false);
             } else {
+                if (!ensureFeaturePermission(android.Manifest.permission.RECORD_AUDIO,
+                        MainActivity.EXTRA_REQUEST_MICROPHONE)) return;
                 previousLiveTranscript = "";
                 latestLiveTranscript = "等待對話開始…";
                 latestLiveTranscriptRole = "";
@@ -2637,6 +2656,8 @@ public class FloatingBubbleManager {
                                         Toast.LENGTH_SHORT).show();
                                 return;
                             }
+                            if (!ensureFeaturePermission(android.Manifest.permission.CAMERA,
+                                    MainActivity.EXTRA_REQUEST_CAMERA)) return;
                             NativeLiveService.toggleCameraSharing();
                             refreshVoiceControls();
                         }
