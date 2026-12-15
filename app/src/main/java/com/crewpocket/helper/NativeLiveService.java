@@ -50,12 +50,14 @@ public class NativeLiveService extends Service {
 
     /** Backward-compatible meaning: true only while Gemini Live is active. */
     private static volatile boolean active;
+    private static volatile boolean manualStartPending;
     private static volatile boolean serviceRunning;
     private static NativeLiveService instance;
     private static volatile SelectedRegionContext queuedSelectedRegion;
 
     interface RuntimeStateListener {
         void onRuntimeStateChanged();
+        default void onLiveMicrophoneLevel(double dbfs, double gateDbfs, boolean sending) {}
     }
 
     private static final Handler RUNTIME_STATE_HANDLER =
@@ -78,7 +80,7 @@ public class NativeLiveService extends Service {
         }
     }
 
-    private static void notifyRuntimeStateChanged() {
+    static void notifyRuntimeStateChanged() {
         synchronized (NativeLiveService.class) {
             if (runtimeStateDispatchPosted) return;
             runtimeStateDispatchPosted = true;
@@ -99,7 +101,9 @@ public class NativeLiveService extends Service {
     }
 
     private RuntimeState runtimeState = RuntimeState.IDLE;
-    private NativeGeminiLiveClient client;
+    private volatile NativeGeminiLiveClient client;
+    private long callGeneration;
+    private volatile long clientGeneration;
     private final Handler visualHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService wakeExecutor = Executors.newSingleThreadExecutor();
     private SherpaWakeWordEngine wakeWordEngine;
@@ -114,6 +118,7 @@ public class NativeLiveService extends Service {
     private AudioManager audioManager;
     private AudioManager.AudioRecordingCallback audioRecordingCallback;
     private boolean foregroundStarted;
+    private boolean foregroundCamera;
     private boolean alwaysOnEnabled;
     private boolean sharingCamera;
     private boolean sharingScreen;
@@ -202,6 +207,13 @@ public class NativeLiveService extends Service {
     };
 
     static boolean isActive() { return active; }
+    static boolean isCallRequested() { return active || manualStartPending; }
+
+    /** The activity may use controls but cannot own or create a client. */
+    static NativeGeminiLiveClient clientForControls() {
+        NativeLiveService running = instance;
+        return active && running != null ? running.client : null;
+    }
     static boolean isAlwaysOnRunning() {
         return serviceRunning && instance != null && instance.alwaysOnEnabled;
     }
@@ -693,23 +705,31 @@ public class NativeLiveService extends Service {
         }, 280L);
     }
 
-    static void start(Context context) {
+    static synchronized boolean start(Context context) {
+        if (context == null) return false;
+        if (isCallRequested()) return true;
+        manualStartPending = true;
+        FloatingBubbleManager manager = FloatingBubbleManager.getInstance(context);
+        manager.updateNativeLiveStatus("正在連線 Gemini Live", true);
+        notifyRuntimeStateChanged();
         NativeLiveService running = instance;
-        if (running != null) {
-            running.visualHandler.post(new Runnable() {
-                @Override public void run() { running.enterActive("manual"); }
-            });
-            return;
+        if (running != null && (!running.stopRequested || running.alwaysOnEnabled)) {
+            running.visualHandler.post(() -> running.enterActive("manual"));
+            return true;
         }
-        startServiceAction(context, ACTION_START, true);
+        if (startServiceAction(context, ACTION_START, true)) return true;
+        manualStartPending = false;
+        manager.updateNativeLiveStatus("無法啟動語音通話，請在 Crew Helper 重試", false);
+        notifyRuntimeStateChanged();
+        return false;
     }
 
     static void stop(Context context) {
         NativeLiveService running = instance;
         if (running != null) {
-            running.visualHandler.post(new Runnable() {
-                @Override public void run() { running.returnToIdle("已結束"); }
-            });
+            running.visualHandler.post(() -> running.returnToIdle("已結束"));
+        } else if (manualStartPending) {
+            startServiceAction(context, ACTION_STOP, false);
         }
     }
 
@@ -731,7 +751,7 @@ public class NativeLiveService extends Service {
         return live != null && live.isSetupReady() && live.sendText(text.trim());
     }
 
-    /** Compatibility bridge for page-owned Live audio. Never starts a service. */
+    /** Compatibility bridge for Accessibility wake controls. Never starts a service. */
     static void suspendIdleWakeIfRunning() {
         NativeLiveService running = instance;
         if (running == null) return;
@@ -740,18 +760,18 @@ public class NativeLiveService extends Service {
                 running.externalMicSuspended = true;
                 running.externalMicAutoYield = false;
                 running.externalRecordingCount = 0;
-                running.externalMicReason = "Crew Helper page-owned Live";
+                running.externalMicReason = "Explicit wake suspension";
                 running.visualHandler.removeCallbacks(running.externalMicResumeRunnable);
                 running.wakeHealthState = "SUSPENDED";
                 running.visualHandler.removeCallbacks(running.wakeHealthRunnable);
                 running.visualHandler.removeCallbacks(running.wakeSlowProbeRunnable);
                 running.stopIdleWakeWord();
-                running.updateForegroundNotification("其他 Live 畫面正在使用麥克風");
+                running.updateForegroundNotification("喚醒監聽已暫停");
             }
         });
     }
 
-    /** Compatibility bridge for page-owned Live audio. Never starts a service. */
+    /** Compatibility bridge for Accessibility wake controls. Never starts a service. */
     static void resumeIdleWakeIfRunning() {
         NativeLiveService running = instance;
         if (running == null) return;
@@ -777,8 +797,8 @@ public class NativeLiveService extends Service {
         });
     }
 
-    private static void startServiceAction(Context context, String action, boolean foreground) {
-        if (context == null) return;
+    private static boolean startServiceAction(Context context, String action, boolean foreground) {
+        if (context == null) return false;
         Intent intent = new Intent(context, NativeLiveService.class).setAction(action);
         try {
             if (foreground && Build.VERSION.SDK_INT >= 26) {
@@ -786,8 +806,10 @@ public class NativeLiveService extends Service {
             } else {
                 context.startService(intent);
             }
+            return true;
         } catch (Exception error) {
-            try { context.startService(intent); } catch (Exception ignored) {}
+            try { context.startService(intent); return true; }
+            catch (Exception ignored) { return false; }
         }
     }
 
@@ -824,15 +846,17 @@ public class NativeLiveService extends Service {
     /** 0085: one-shot back-camera capture for the Bubble Mini Console. */
     static boolean sendCameraSnapshot() {
         final NativeLiveService running = instance;
-        if (running == null || !active || running.client == null) return false;
+        if (running == null || !active || running.client == null
+                || !running.ensureCameraForeground()) return false;
+        final NativeGeminiLiveClient captureClient = running.client;
         try {
             CameraCaptureManager.capturePhoto(
                     running,
                     false,
                     new CameraCaptureManager.CaptureCallback() {
                         @Override public void onSuccess(String path) {
-                            if (active && running.client != null) {
-                                running.client.sendCameraFrame(path);
+                            if (active && running.client == captureClient && captureClient.isRunning()) {
+                                captureClient.sendCameraFrame(path);
                             }
                         }
                         @Override public void onError(String error) {
@@ -989,7 +1013,12 @@ public class NativeLiveService extends Service {
                 stopRuntime("未取得麥克風權限，請先允許麥克風再開始通話");
                 return START_NOT_STICKY;
             }
-            ensureForeground("正在啟動 Gemini Live");
+            try {
+                ensureForeground("正在啟動 Gemini Live");
+            } catch (SecurityException | IllegalStateException error) {
+                stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+                return START_NOT_STICKY;
+            }
             enterActive("service_action");
             return alwaysOnEnabled ? START_STICKY : START_NOT_STICKY;
         }
@@ -1068,7 +1097,7 @@ public class NativeLiveService extends Service {
     }
 
     private synchronized void enterActive(String source) {
-        if (active) return;
+        if (active) { manualStartPending = false; return; }
         if (!ensureMicrophonePermission()) {
             stopRuntime("未取得麥克風權限，請先允許麥克風再開始通話");
             return;
@@ -1086,11 +1115,19 @@ public class NativeLiveService extends Service {
         externalMicReason = "";
         runtimeState = RuntimeState.ACTIVE;
         active = true;
+        final long generation = ++callGeneration;
+        manualStartPending = false;
+        FloatingBubbleManager.getInstance(this).resetLiveTranscript();
         stopRequested = false;
         PerformanceMetrics.markLiveRequested();
         reconnectAttempts = 0;
         wakeRetryAttempts = 0;
-        ensureForeground("Gemini Live 使用中");
+        try {
+            ensureForeground("Gemini Live 使用中");
+        } catch (SecurityException | IllegalStateException error) {
+            stopRuntime("無法啟動語音通話，請確認麥克風權限並在 Crew Helper 重試");
+            return;
+        }
 
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -1100,15 +1137,17 @@ public class NativeLiveService extends Service {
         } catch (Exception ignored) {}
 
         FloatingBubbleManager.getInstance(this).updateNativeLiveStatus("正在連線 Gemini Live", true);
-        NativeLiveActivity.releaseLocalClientForService();
-
-        // Give sherpa KWS / page-owned AudioRecord a short deterministic release
-        // window before Oboe opens the Live microphone.
-        if ("wake_word".equals(source) && wakeAcknowledgement != null) { wakeAcknowledgement.speak("在呢", new WakeAcknowledgement.Callback() { @Override public void onDone() { visualHandler.postDelayed(new Runnable() { @Override public void run() { if (active && !stopRequested) startLiveClient(); } }, 80L); } }); } else visualHandler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (active && !stopRequested) startLiveClient();
-            }
-        }, 180L);
+        // Give sherpa KWS a short deterministic release window before Live opens the microphone.
+        Runnable openClient = () -> {
+            if (generation == callGeneration && active && !stopRequested) startLiveClient();
+        };
+        if ("wake_word".equals(source) && wakeAcknowledgement != null) {
+            wakeAcknowledgement.speak("在呢", new WakeAcknowledgement.Callback() {
+                @Override public void onDone() { visualHandler.postDelayed(openClient, 80L); }
+            });
+        } else {
+            visualHandler.postDelayed(openClient, 180L);
+        }
     }
 
     private void startIdleWakeWord() {
@@ -1260,13 +1299,13 @@ public class NativeLiveService extends Service {
         if (closing != null) closing.release();
     }
 
+    private boolean isCurrentClient(long generation) {
+        return instance == this && active && generation == clientGeneration;
+    }
+
     private void startLiveClient() {
-        if (!active || stopRequested) return;
-        NativeLiveActivity.releaseLocalClientForService();
-        if (client != null) {
-            try { client.stop(); } catch (Exception ignored) {}
-            client = null;
-        }
+        if (!active || stopRequested || client != null) return;
+        final long generation = ++clientGeneration;
         final String apiKey = AppConfig.getGeminiApiKey(this);
         if (apiKey.length() < 20) {
             returnToIdle("尚未設定 Gemini API Key，請至主畫面填寫");
@@ -1279,6 +1318,7 @@ public class NativeLiveService extends Service {
                 AppConfig.getInterruptionSensitivity(this), AppConfig.getAudioOutput(this),
                 new NativeGeminiLiveClient.Listener() {
                     @Override public void onStatus(String text) {
+                        if (!isCurrentClient(generation)) return;
                         if (text != null && text.contains("已連線")) {
                             reconnectAttempts = 0;
                             PerformanceMetrics.markLiveConnected();
@@ -1303,25 +1343,30 @@ public class NativeLiveService extends Service {
                         notifyRuntimeStateChanged();
                     }
                     @Override public void onStopped(String reason) {
-                        NativeGeminiLiveClient live = client;
-                        AgentInspectorStore.record(
-                                NativeLiveService.this,
-                                reason,
-                                live == null ? null : live.getAgentTaskHistory(),
-                                live != null && live.hasActiveAgentTask());
-                        FloatingBubbleManager.getInstance(
-                                NativeLiveService.this)
-                                .updateAgentTaskStatus(reason, false);
-                        handleClientStopped(reason);
-                        notifyRuntimeStateChanged();
+                        visualHandler.post(() -> {
+                            if (!isCurrentClient(generation)) return;
+                            NativeGeminiLiveClient live = client;
+                            AgentInspectorStore.record(
+                                    NativeLiveService.this,
+                                    reason,
+                                    live == null ? null : live.getAgentTaskHistory(),
+                                    live != null && live.hasActiveAgentTask());
+                            FloatingBubbleManager.getInstance(NativeLiveService.this)
+                                    .updateAgentTaskStatus(reason, false);
+                            ++clientGeneration;
+                            handleClientStopped(reason);
+                            notifyRuntimeStateChanged();
+                        });
                     }
                     @Override public void onTranscript(String role, String text) {
+                        if (!isCurrentClient(generation)) return;
                         if ("你".equals(role) && text != null && !text.trim().isEmpty()) {
                             PerformanceMetrics.markUserTranscript();
                         }
                         FloatingBubbleManager.getInstance(NativeLiveService.this).updateLiveTranscript(role, text);
                     }
                     @Override public void onSpeakingChanged(boolean speaking) {
+                        if (!isCurrentClient(generation)) return;
                         if (speaking) PerformanceMetrics.markAiSpeechStarted();
                         FloatingBubbleManager.getInstance(
                                 NativeLiveService.this)
@@ -1329,7 +1374,13 @@ public class NativeLiveService extends Service {
                         notifyRuntimeStateChanged();
                     }
                     @Override public void onMicrophoneLevel(double dbfs, double gateDbfs, boolean sending) {
+                        if (!isCurrentClient(generation)) return;
                         FloatingBubbleManager.getInstance(NativeLiveService.this).updateLiveMicrophoneLevel(dbfs, sending);
+                        RUNTIME_STATE_HANDLER.post(() -> {
+                            if (!isCurrentClient(generation)) return;
+                            RuntimeStateListener listener = runtimeStateListener.get();
+                            if (listener != null) listener.onLiveMicrophoneLevel(dbfs, gateDbfs, sending);
+                        });
                     }
                 });
         client.setAgentMaxSteps(AppConfig.getAgentMaxSteps(this));
@@ -1374,6 +1425,7 @@ public class NativeLiveService extends Service {
     private boolean toggleVisualSharing(boolean camera) {
         if (!active || client == null) return false;
         if (camera) {
+            if (!sharingCamera && !ensureCameraForeground()) return false;
             sharingCamera = !sharingCamera;
             if (sharingCamera) {
                 sharingScreen = false;
@@ -1458,6 +1510,9 @@ public class NativeLiveService extends Service {
     };
 
     private synchronized void returnToIdle(String reason) {
+        ++callGeneration;
+        ++clientGeneration;
+        manualStartPending = false;
         visualHandler.removeCallbacks(reconnectRunnable);
         CameraPreviewOverlay.getInstance(this).hide();
         sharingCamera = false;
@@ -1496,6 +1551,9 @@ public class NativeLiveService extends Service {
     }
 
     private synchronized void stopRuntime(String reason) {
+        ++callGeneration;
+        ++clientGeneration;
+        manualStartPending = false;
         alwaysOnEnabled = false;
         stopRequested = true;
         notifyRuntimeStateChanged();
@@ -1527,15 +1585,50 @@ public class NativeLiveService extends Service {
         if (foregroundStarted) {
             try { stopForeground(true); } catch (Exception ignored) {}
             foregroundStarted = false;
+            foregroundCamera = false;
         }
         stopSelf();
     }
 
     private void ensureForeground(String text) {
         Notification notification = buildNotification(text);
-        startForeground(NOTIFICATION_ID, notification);
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Voice must work without granting the optional camera permission.
+            int mic = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            int camera = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+            boolean cameraGranted = checkSelfPermission(android.Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED;
+            try {
+                startForeground(NOTIFICATION_ID, notification, mic | (cameraGranted ? camera : 0));
+                foregroundCamera = cameraGranted;
+            } catch (SecurityException error) {
+                if (!cameraGranted) throw error;
+                startForeground(NOTIFICATION_ID, notification, mic);
+                foregroundCamera = false;
+            }
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
         foregroundStarted = true;
         notifyRuntimeStateChanged();
+    }
+
+    private boolean ensureCameraForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(android.Manifest.permission.CAMERA)
+                    != PackageManager.PERMISSION_GRANTED) return false;
+        if (Build.VERSION.SDK_INT < 29 || foregroundCamera) return true;
+        if (!foregroundStarted || !active) return false;
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification("Gemini Live 使用中"),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                            | android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+            foregroundCamera = true;
+            return true;
+        } catch (SecurityException | IllegalStateException error) {
+            updateStatus("無法使用相機，請在 Crew Helper 前景重試", true);
+            return false;
+        }
     }
 
     private void updateForegroundNotification(String text) {
@@ -1620,6 +1713,9 @@ public class NativeLiveService extends Service {
     }
 
     @Override public void onDestroy() {
+        ++callGeneration;
+        ++clientGeneration;
+        manualStartPending = false;
         serviceRunning = false;
         instance = null;
         active = false;
@@ -1647,6 +1743,7 @@ public class NativeLiveService extends Service {
         }
         WakeAcknowledgement ackClosing = wakeAcknowledgement; wakeAcknowledgement = null;
         if (ackClosing != null) try { ackClosing.release(); } catch (Exception ignored) {}
+        notifyRuntimeStateChanged();
         super.onDestroy();
     }
 

@@ -116,6 +116,7 @@ javac -encoding UTF-8 -d "$OUT" \
   "$SRC/BubbleLogoStatePolicy.java" \
   "$SRC/CrewOrbitMarkPolicy.java" \
   "$SRC/BubbleActionChipPolicy.java" \
+  "$SRC/AssistantSurfacePolicy.java" \
   "$SRC/ConversationLoopPolicy.java" \
   "$SRC/ConversationLoopTakeoverPolicy.java" \
   "$SRC/ConversationLoopRecipe.java" \
@@ -217,6 +218,7 @@ javac -encoding UTF-8 -d "$OUT" \
   "$ROOT/tests/BubbleLogoStatePolicyTest.java" \
   "$ROOT/tests/CrewOrbitMarkPolicyTest.java" \
   "$ROOT/tests/BubbleActionChipPolicyTest.java" \
+  "$ROOT/tests/AssistantSurfacePolicyTest.java" \
   "$ROOT/tests/CommitGuardTest.java" \
   "$ROOT/tests/AppAutonomyPolicyTest.java" \
   "$ROOT/tests/ConversationLoopRecipeTest.java" \
@@ -321,6 +323,7 @@ java -cp "$OUT" com.crewpocket.helper.BubbleTaskPhasePolicyTest
 java -cp "$OUT" com.crewpocket.helper.BubbleLogoStatePolicyTest
 java -cp "$OUT" com.crewpocket.helper.CrewOrbitMarkPolicyTest
 java -cp "$OUT" com.crewpocket.helper.BubbleActionChipPolicyTest
+java -cp "$OUT" com.crewpocket.helper.AssistantSurfacePolicyTest
 java -cp "$OUT" com.crewpocket.helper.CommitGuardTest
 java -cp "$OUT" com.crewpocket.helper.AppAutonomyPolicyTest
 java -cp "$OUT" com.crewpocket.helper.ConversationLoopRecipeTest

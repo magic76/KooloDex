@@ -4,6 +4,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -121,6 +122,7 @@ public class FloatingBubbleManager {
     private TextView voiceSettingsToggleButton = null;
     private LinearLayout voiceSettingsPanel = null;
     private TextView voiceStopAgentButton = null;
+    private TextView voiceTaskDetailsButton = null;
     private LinearLayout voiceSettingsChoices = null;
     private TextView voiceStatusText = null;
     private TextView voiceMeterText = null;
@@ -130,7 +132,6 @@ public class FloatingBubbleManager {
     private WindowManager.LayoutParams dialogParams = null;
     private boolean isDialogShowing = false;
     private String currentState = "IDLE";
-    private boolean nativeLiveRequested = false;
     private String latestLiveStatus = "待命";
     private RuntimeUiState latestLiveUiState = RuntimeUiState.idle("待命");
     private double latestMicDbfs = -96d;
@@ -992,6 +993,8 @@ public class FloatingBubbleManager {
 
     // 🌟 Show Floating Ball with Smart Auto-Dock & Ghost Opacity
     public void hideBubble() {
+        hideVoiceControls();
+        hideCompactStatus();
         dismissBubbleRemoveTarget();
         autoDockHandler.removeCallbacks(autoDockRunnable);
         if (dockAnimator != null) {
@@ -1626,10 +1629,17 @@ public class FloatingBubbleManager {
                                     size,
                                     LinearLayout.LayoutParams.WRAP_CONTENT));
 
+                    bubbleView.setContentDescription("Crew 助理：短按展開或收合，長按開始或結束通話");
+                    bubbleView.setOnClickListener(v -> toggleVoiceControls());
+                    bubbleView.setOnLongClickListener(v -> {
+                        toggleNativeLive();
+                        return true;
+                    });
                     bubbleView.setOnTouchListener(new View.OnTouchListener() {
                         private int initialX, initialY;
                         private float initialTouchX, initialTouchY;
                         private boolean moved = false;
+                        private boolean gestureCanceled = false;
                         private boolean removeTargetEntered = false;
 
                         @Override
@@ -1646,13 +1656,14 @@ public class FloatingBubbleManager {
                                             : size);
                             int rightLimit = screenWidth - visibleWidth - dp(2);
 
-                            switch (event.getAction()) {
+                            switch (event.getActionMasked()) {
                                 case MotionEvent.ACTION_DOWN:
                                     initialX = bubbleParams.x;
                                     initialY = bubbleParams.y;
                                     initialTouchX = event.getRawX();
                                     initialTouchY = event.getRawY();
                                     moved = false;
+                                    gestureCanceled = false;
                                     removeTargetEntered = false;
                                     dismissBubbleRemoveTarget();
                                     if (isDocked) {
@@ -1662,10 +1673,15 @@ public class FloatingBubbleManager {
                                     }
                                     return true;
 
+                                case MotionEvent.ACTION_POINTER_DOWN:
+                                case MotionEvent.ACTION_POINTER_UP:
+                                    gestureCanceled = true;
+                                    return true;
                                 case MotionEvent.ACTION_MOVE:
                                     float moveDist = (float) Math.hypot(
                                             event.getRawX() - initialTouchX,
                                             event.getRawY() - initialTouchY);
+                                    if (moveDist >= dp(14)) gestureCanceled = true;
                                     if (moveDist > dp(32) && !moved) {
                                         moved = true;
                                         collapseBubbleActions(false);
@@ -1735,19 +1751,21 @@ public class FloatingBubbleManager {
                                         bubbleView.setScaleY(1.0f);
                                     }
 
-                                    if (!moved) {
-                                        float dx = Math.abs(
-                                                event.getRawX() - initialTouchX);
-                                        float dy = Math.abs(
-                                                event.getRawY() - initialTouchY);
-                                        if (dx < dp(14)
-                                                && dy < dp(14)
-                                                && event.getActionMasked() == MotionEvent.ACTION_UP) {
-                                            vibrateShort();
-                                            if (!showBubbleDetailIfRelevant()) {
-                                                toggleBubbleActionStrip();
-                                            }
-                                        }
+                                    float distance = (float) Math.hypot(
+                                            event.getRawX() - initialTouchX,
+                                            event.getRawY() - initialTouchY);
+                                    AssistantSurfacePolicy.Gesture gesture = AssistantSurfacePolicy.releaseGesture(
+                                            moved || gestureCanceled,
+                                            event.getActionMasked() == MotionEvent.ACTION_UP,
+                                            distance, dp(14),
+                                            event.getEventTime() - event.getDownTime(),
+                                            android.view.ViewConfiguration.getLongPressTimeout());
+                                    if (gesture == AssistantSurfacePolicy.Gesture.HOLD) {
+                                        vibrateShort();
+                                        v.performLongClick();
+                                    } else if (gesture == AssistantSurfacePolicy.Gesture.TAP) {
+                                        vibrateShort();
+                                        v.performClick();
                                     }
                                     snapBubbleToEdge();
                                     restoreBubbleActionChipIfNeeded();
@@ -2238,26 +2256,36 @@ public class FloatingBubbleManager {
     }
 
     private void toggleNativeLive() {
-        try {
-            if (nativeLiveRequested || NativeLiveService.isActive()) {
-                nativeLiveRequested = false;
-                NativeLiveService.stop(context);
-                updateNativeLiveStatus("正在結束語音通話", false);
-            } else {
-                if (!ensureFeaturePermission(android.Manifest.permission.RECORD_AUDIO,
-                        MainActivity.EXTRA_REQUEST_MICROPHONE)) return;
-                previousLiveTranscript = "";
-                latestLiveTranscript = "等待對話開始…";
-                latestLiveTranscriptRole = "";
-                nativeLiveRequested = true;
-                NativeLiveService.start(context);
-                // Give immediate visual feedback; the service will replace it
-                // with its real connection status moments later.
-                updateNativeLiveStatus("正在連線 Gemini Live", true);
-                // Revised 0015: do not auto-open the full console.
-            }
-        } catch (Exception error) {
+        if (NativeLiveService.isCallRequested()) {
+            NativeLiveService.stop(context);
+            return;
         }
+        if (AppConfig.getGeminiApiKey(context).trim().length() < 20) {
+            showCompactStatus("需要 Gemini API Key", "請到 Crew Helper 設定");
+            return;
+        }
+        if (!ensureFeaturePermission(android.Manifest.permission.RECORD_AUDIO,
+                MainActivity.EXTRA_REQUEST_MICROPHONE)) return;
+        NativeLiveService.start(context);
+    }
+
+    /** Called once by the service for a new conversation, regardless of entry point. */
+    void resetLiveTranscript() {
+        previousLiveTranscript = "";
+        latestLiveTranscript = "等待對話開始…";
+        latestLiveTranscriptRole = "";
+        updateVoiceTranscriptUi();
+    }
+
+    RuntimeUiState getLiveUiState() { return latestLiveUiState; }
+
+    String getLiveTranscriptForDisplay() {
+        if (!NativeLiveService.isCallRequested()) return "";
+        String current = latestLiveTranscript == null ? "" : latestLiveTranscript.trim();
+        if (current.isEmpty() || "等待對話開始…".equals(current)) return "";
+        String previous = previousLiveTranscript == null ? "" : previousLiveTranscript.trim();
+        return previous.isEmpty() || previous.equals(current) || "等待對話開始…".equals(previous)
+                ? current : previous + "\n" + current;
     }
 
     /** Called by the foreground voice service; intentionally does not open a panel. */
@@ -2272,7 +2300,6 @@ public class FloatingBubbleManager {
             final boolean active) {
         mainHandler.post(new Runnable() {
             @Override public void run() {
-                nativeLiveRequested = active;
                 latestLiveUiState = state == null
                         ? RuntimeUiState.fromLiveStatus("", active)
                         : state;
@@ -2401,6 +2428,7 @@ public class FloatingBubbleManager {
                     @Override public void run() {
                         transcriptRefreshRunnable = null;
                         updateVoiceTranscriptUi();
+                        NativeLiveService.notifyRuntimeStateChanged();
                     }
                 };
                 mainHandler.postDelayed(transcriptRefreshRunnable, 220);
@@ -2409,7 +2437,7 @@ public class FloatingBubbleManager {
     }
 
     private void updateVoiceTelemetryUi() {
-        boolean liveRequested = nativeLiveRequested || NativeLiveService.isActive();
+        boolean liveRequested = NativeLiveService.isCallRequested();
         boolean error = latestLiveUiState != null && latestLiveUiState.isError();
         boolean activeTask = NativeLiveService.hasActiveAgentTask();
         boolean speaking = NativeLiveService.isAiSpeaking();
@@ -2454,6 +2482,10 @@ public class FloatingBubbleManager {
             voiceMeterText.setText(liveRequested ? "Gemini Live" : "語音助理");
             voiceMeterText.setTextColor(Color.parseColor("#A1A1AA"));
         }
+        if (voiceTaskDetailsButton != null) {
+            boolean hasResult = lastTaskFeedback != null || (bubbleAgentActiveTask && !bubbleRecentActions.isEmpty());
+            voiceTaskDetailsButton.setVisibility(hasResult ? View.VISIBLE : View.GONE);
+        }
         if (voiceStopAgentButton != null) {
             boolean showStop = activeTask || speaking;
             voiceStopAgentButton.setVisibility(showStop ? View.VISIBLE : View.GONE);
@@ -2466,29 +2498,19 @@ public class FloatingBubbleManager {
 
     private void updateVoiceTranscriptUi() {
         if (voiceTranscriptText == null) return;
+        String display = getLiveTranscriptForDisplay();
+        voiceTranscriptText.setText(display);
+        voiceTranscriptText.setVisibility(display.isEmpty() ? View.GONE : View.VISIBLE);
+    }
 
-        boolean liveRequested = nativeLiveRequested || NativeLiveService.isActive();
-        String current = latestLiveTranscript == null ? "" : latestLiveTranscript.trim();
-        boolean hasCurrent = !current.isEmpty()
-                && !"等待對話開始…".equals(current);
-
-        if (!liveRequested || !hasCurrent) {
-            voiceTranscriptText.setText("");
-            voiceTranscriptText.setVisibility(View.GONE);
+    /** Home uses the very same dock when the user has enabled the bubble. */
+    void openAssistantFromHome(Runnable fallback) {
+        if (!AssistantSurfacePolicy.useFloatingDock(canDrawOverlays(), isBubbleShowing())) {
+            if (fallback != null) fallback.run();
             return;
         }
-
-        String previous = previousLiveTranscript == null
-                ? ""
-                : previousLiveTranscript.trim();
-        String display = current;
-        if (!previous.isEmpty()
-                && !"等待對話開始…".equals(previous)
-                && !previous.equals(current)) {
-            display = previous + "\n" + current;
-        }
-        voiceTranscriptText.setText(display);
-        voiceTranscriptText.setVisibility(View.VISIBLE);
+        collapseBubbleActions(false);
+        showVoiceControls(fallback);
     }
 
     private void toggleVoiceControls() {
@@ -2530,8 +2552,11 @@ public class FloatingBubbleManager {
         return cell;
     }
 
-    private void showVoiceControls() {
-        if (!canDrawOverlays() || voiceControlView != null || voiceControlsOpening) return;
+    private void showVoiceControls() { showVoiceControls(null); }
+
+    private void showVoiceControls(Runnable fallback) {
+        if (!canDrawOverlays()) { if (fallback != null) fallback.run(); return; }
+        if (voiceControlView != null || voiceControlsOpening) return;
         voiceControlsOpening = true;
         mainHandler.post(new Runnable() {
             @Override public void run() {
@@ -2640,11 +2665,11 @@ public class FloatingBubbleManager {
                             new LinearLayout.LayoutParams(dp(38), dp(38)));
 
                     TextView close = new TextView(context);
-                    close.setText("✕");
+                    close.setText("−");
                     close.setTextSize(18);
                     close.setGravity(Gravity.CENTER);
                     close.setTextColor(Color.parseColor("#A1A1AA"));
-                    close.setContentDescription("關閉控制台");
+                    close.setContentDescription("收合助理，不中斷通話");
                     close.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             hideVoiceControls();
@@ -2804,6 +2829,15 @@ public class FloatingBubbleManager {
                     stopLp.setMargins(0, dp(3), 0, dp(3));
                     dock.addView(voiceStopAgentButton, stopLp);
 
+                    voiceTaskDetailsButton = makeVoiceSettingButton();
+                    voiceTaskDetailsButton.setText("查看任務結果");
+                    voiceTaskDetailsButton.setVisibility(View.GONE);
+                    voiceTaskDetailsButton.setOnClickListener(v -> {
+                        if (showBubbleDetailIfRelevant()) hideVoiceControls();
+                    });
+                    dock.addView(voiceTaskDetailsButton, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+
                     // Latest one or two conversation turns. Hidden until there
                     // is real transcript content.
                     voiceTranscriptText = new TextView(context);
@@ -2949,6 +2983,33 @@ public class FloatingBubbleManager {
                                     0, dp(40), 1f));
                     voiceSettingsPanel.addView(settingsRow);
 
+                    LinearLayout helperRow = new LinearLayout(context);
+                    helperRow.setOrientation(LinearLayout.HORIZONTAL);
+                    TextView teach = makeVoiceSettingButton();
+                    teach.setText(NativeLiveService.isAppTeachModeArmed() ? "取消教學" : "教 Crew");
+                    teach.setOnClickListener(v -> {
+                        NativeLiveService.toggleAppTeachMode();
+                        teach.setText(NativeLiveService.isAppTeachModeArmed() ? "取消教學" : "教 Crew");
+                    });
+                    helperRow.addView(teach, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                    TextView region = makeVoiceSettingButton();
+                    region.setText("指定畫面區域");
+                    region.setOnClickListener(v -> startRegionSelection());
+                    helperRow.addView(region, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                    voiceSettingsPanel.addView(helperRow);
+
+                    TextView diagnostics = makeVoiceSettingButton();
+                    diagnostics.setText("文字指令與語音自檢");
+                    diagnostics.setOnClickListener(v -> {
+                        hideVoiceControls();
+                        Intent intent = new Intent(context, NativeLiveActivity.class);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        try { context.startActivity(intent); }
+                        catch (Exception error) { showCompactStatus("無法開啟自檢", "請從 Crew Helper 重試"); }
+                    });
+                    voiceSettingsPanel.addView(diagnostics, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+
                     voiceSettingsChoices = new LinearLayout(context);
                     voiceSettingsChoices.setOrientation(
                             LinearLayout.HORIZONTAL);
@@ -2985,6 +3046,7 @@ public class FloatingBubbleManager {
                     updateVoiceTranscriptUi();
                 } catch (Exception error) {
                     voiceControlView = null;
+                    if (fallback != null) fallback.run();
                 } finally {
                     voiceControlsOpening = false;
                 }
@@ -3014,6 +3076,7 @@ public class FloatingBubbleManager {
                 voiceSettingsToggleButton = null;
                 voiceSettingsPanel = null;
                 voiceStopAgentButton = null;
+                voiceTaskDetailsButton = null;
                 voiceSettingsChoices = null;
                 voiceStatusText = null;
                 voiceMeterText = null;
@@ -3025,7 +3088,7 @@ public class FloatingBubbleManager {
     public void refreshVoiceControls() {
         mainHandler.post(new Runnable() {
             @Override public void run() {
-                boolean isLiveActive = nativeLiveRequested || NativeLiveService.isActive();
+                boolean isLiveActive = NativeLiveService.isCallRequested();
                 boolean isAiSpeaking = NativeLiveService.isAiSpeaking();
                 
                 if (bubbleView != null) {

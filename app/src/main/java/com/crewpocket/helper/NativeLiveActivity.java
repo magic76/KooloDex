@@ -24,15 +24,8 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/**
- * Modern Native Gemini Live Verification Screen
- * Cyberpunk Dark Luxury Style
- */
-public class NativeLiveActivity extends Activity {
-    // The full-page screen is a configuration/diagnostic entry point.  Keep a
-    // reference only so the foreground service can synchronously release an
-    // old page-owned session before it takes ownership of Live audio.
-    private static volatile NativeLiveActivity activeInstance;
+/** In-app controls for the same service-owned assistant when the bubble is hidden. */
+public class NativeLiveActivity extends Activity implements NativeLiveService.RuntimeStateListener {
     private static final int REQUEST_RECORD_AUDIO = 301;
     private EditText textInput;
     private TextView geminiKeyStatusText;
@@ -41,7 +34,6 @@ public class NativeLiveActivity extends Activity {
     private TextView statusDot;
     private TextView statusText;
     private TextView transcript;
-    private String lastTranscriptRole = "";
     private Button callButton;
     private Button textSendButton;
     private Button interruptionButton;
@@ -64,26 +56,14 @@ public class NativeLiveActivity extends Activity {
     private TextView microphoneMeterText;
     private Button diagnosticButton;
     private TextView diagnosticText;
-    private NativeGeminiLiveClient client;
     private double lastMicDbfs = -96d;
     private boolean observedMicSend = false;
     private long lastMicMeterAt = 0L;
-    private boolean callRequested = false;
-    private int reconnectAttempts = 0;
-    private final Runnable reconnectRunnable = new Runnable() {
-        @Override public void run() {
-            if (!callRequested) return;
-            startClient(AppConfig.getGeminiApiKey(NativeLiveActivity.this));
-        }
-    };
     private final Handler handler = new Handler();
-    private final Runnable connectionWatchdog = new Runnable() {
-        @Override public void run() {
-            if (client != null && client.isRunning()) {
-                updateStatus(CrewTheme.AMBER_400, "連線診斷：目前停在「" + client.getStage() + "」");
-            }
-        }
-    };
+
+    private NativeGeminiLiveClient liveClient() {
+        return NativeLiveService.clientForControls();
+    }
 
     private int dp(float val) {
         return CrewTheme.dp(this, val);
@@ -91,7 +71,6 @@ public class NativeLiveActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        activeInstance = this;
 
         // 🌌 Immersive Dark Bar
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -116,7 +95,7 @@ public class NativeLiveActivity extends Activity {
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView backBtn = new TextView(this);
-        backBtn.setText(I18n.get(this, "‹ 返回", "‹ Back"));
+        backBtn.setText(I18n.get(this, "‹ 收合", "‹ Minimize"));
         backBtn.setTextSize(14);
         backBtn.setTextColor(CrewTheme.INDIGO_400);
         backBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -136,7 +115,7 @@ public class NativeLiveActivity extends Activity {
         root.addView(headerRow);
 
         TextView note = new TextView(this);
-        note.setText(I18n.get(this, "直接說出你想做的事。", "Tell Crew what you want to do."));
+        note.setText(I18n.get(this, "直接說出你想做的事，收合不會中斷通話。", "Tell Crew what you want to do. Minimizing keeps the call active."));
         note.setTextSize(11);
         note.setTextColor(CrewTheme.TEXT_SECONDARY);
         note.setPadding(0, dp(4), 0, dp(18));
@@ -209,7 +188,7 @@ public class NativeLiveActivity extends Activity {
         callButton.setTextSize(14);
         callButton.setTextColor(Color.WHITE);
         callButton.setTypeface(Typeface.DEFAULT_BOLD);
-        updateCallButtonUi(false);
+        updateCallButtonUi(NativeLiveService.isCallRequested());
 
         LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
@@ -470,6 +449,7 @@ public class NativeLiveActivity extends Activity {
             @Override public void onClick(View v) {
                 String text = textInput.getText().toString().trim();
                 if (text.isEmpty()) { updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "請先輸入指令", "Please enter a command first")); return; }
+                NativeGeminiLiveClient client = liveClient();
                 if (client == null || !client.isRunning()) { updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "請先開始 Gemini Live 通話", "Please start Live Call first")); return; }
                 if (client.sendText(text)) {
                     textInput.setText("");
@@ -480,7 +460,7 @@ public class NativeLiveActivity extends Activity {
         interruptionButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!isCallActive()) return;
-                client.setAllowVoiceInterruption(!client.isVoiceInterruptionAllowed());
+                NativeLiveService.toggleVoiceInterruption();
                 refreshAssistantControls();
             }
         });
@@ -495,6 +475,7 @@ public class NativeLiveActivity extends Activity {
                 String current = AppConfig.getNoiseMode(NativeLiveActivity.this);
                 String next = "auto".equals(current) ? "noisy" : ("noisy".equals(current) ? "quiet" : "auto");
                 AppConfig.setNoiseMode(NativeLiveActivity.this, next);
+                NativeGeminiLiveClient client = liveClient();
                 if (client != null) client.setNoiseMode(next);
                 refreshAssistantControls();
             }
@@ -511,6 +492,7 @@ public class NativeLiveActivity extends Activity {
         noiseSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 AppConfig.setNoiseSuppression(NativeLiveActivity.this, progress);
+                NativeGeminiLiveClient client = liveClient();
                 if (client != null) client.setNoiseSuppression(progress);
                 updateNoiseLevel(progress);
             }
@@ -522,6 +504,7 @@ public class NativeLiveActivity extends Activity {
         interruptionSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 AppConfig.setInterruptionSensitivity(NativeLiveActivity.this, progress);
+                NativeGeminiLiveClient client = liveClient();
                 if (client != null) client.setInterruptionSensitivity(progress);
                 updateInterruptionLevel(progress);
             }
@@ -534,6 +517,7 @@ public class NativeLiveActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int steps = progress + 1;
                 AppConfig.setAgentMaxSteps(NativeLiveActivity.this, steps);
+                NativeGeminiLiveClient client = liveClient();
                 if (client != null) client.setAgentMaxSteps(steps);
                 updateAgentSteps(steps);
             }
@@ -542,7 +526,8 @@ public class NativeLiveActivity extends Activity {
         });
         stopAgentButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                boolean stopped = client != null && client.cancelAgentTask("使用者按下停止任務");
+                boolean stopped = NativeLiveService.hasActiveAgentTask()
+                        ? NativeLiveService.stopAgentTask() : NativeLiveService.interruptAiSpeech();
                 if (stopped) updateStatus(CrewTheme.AMBER_400, I18n.get(NativeLiveActivity.this, "Agent 任務已停止", "Agent task stopped"));
                 else Toast.makeText(NativeLiveActivity.this, I18n.get(NativeLiveActivity.this, "目前沒有執行中的 Agent 任務", "No Agent task is running"), Toast.LENGTH_SHORT).show();
                 refreshAssistantControls();
@@ -551,7 +536,12 @@ public class NativeLiveActivity extends Activity {
         micButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!isCallActive()) return;
-                boolean muted = client.toggleAgentMute();
+                if (NativeLiveService.isAiSpeaking()) {
+                    NativeLiveService.interruptAiSpeech();
+                    refreshAssistantControls();
+                    return;
+                }
+                boolean muted = NativeLiveService.toggleAgentMute();
                 Toast.makeText(NativeLiveActivity.this, muted ? I18n.get(NativeLiveActivity.this, "麥克風已靜音", "Microphone muted") : I18n.get(NativeLiveActivity.this, "聆聽中", "Listening"), Toast.LENGTH_SHORT).show();
                 refreshAssistantControls();
             }
@@ -559,8 +549,10 @@ public class NativeLiveActivity extends Activity {
         screenButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!isCallActive()) return;
-                client.sendScreenFrame();
-                updateStatus(CrewTheme.CYAN_400, I18n.get(NativeLiveActivity.this, "正在擷取並傳送螢幕…", "Capturing and sending screen..."));
+                boolean sent = NativeLiveService.sendScreenSnapshot();
+                updateStatus(sent ? CrewTheme.CYAN_400 : CrewTheme.ROSE_500,
+                        sent ? I18n.get(NativeLiveActivity.this, "正在擷取並傳送螢幕…", "Capturing and sending screen...")
+                                : I18n.get(NativeLiveActivity.this, "無法取得畫面", "Screen unavailable"));
             }
         });
         cameraButton.setOnClickListener(new View.OnClickListener() {
@@ -573,6 +565,8 @@ public class NativeLiveActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refreshGeminiKeyUi();
+        NativeLiveService.setRuntimeStateListener(this);
+        onRuntimeStateChanged();
 
         if (waitingForGeminiKeySettings) {
             String key = AppConfig.getGeminiApiKey(this);
@@ -581,14 +575,43 @@ public class NativeLiveActivity extends Activity {
                 handler.postDelayed(new Runnable() {
                     @Override public void run() {
                         if (!isFinishing()
-                                && !callRequested
-                                && (client == null || !client.isRunning())) {
+                                && !NativeLiveService.isCallRequested()) {
                             toggleCall();
                         }
                     }
                 }, 250L);
             }
         }
+    }
+
+    @Override protected void onPause() {
+        NativeLiveService.clearRuntimeStateListener(this);
+        super.onPause();
+    }
+
+    @Override public void onRuntimeStateChanged() {
+        if (isFinishing() || callButton == null) return;
+        FloatingBubbleManager manager = FloatingBubbleManager.getInstance(this);
+        RuntimeUiState state = manager.getLiveUiState();
+        boolean requested = NativeLiveService.isCallRequested();
+        String title = state.title;
+        if (!requested && !state.isError()) title = I18n.get(this, "待命", "Ready");
+        if (requested && NativeLiveService.hasActiveAgentTask()) title = I18n.get(this, "正在執行任務…", "Working…");
+        else if (requested && NativeLiveService.isAiSpeaking()) title = I18n.get(this, "Gemini 正在回覆", "Gemini is speaking");
+        else if (requested && NativeLiveService.isAgentMuted()) title = I18n.get(this, "麥克風已靜音", "Microphone muted");
+        statusText.setText(title);
+        statusDot.setTextColor(state.isError() ? CrewTheme.ROSE_500
+                : requested ? CrewTheme.TEAL_400 : CrewTheme.TEXT_MUTED);
+        String recent = manager.getLiveTranscriptForDisplay();
+        transcript.setText(recent.isEmpty()
+                ? I18n.get(this, "（通話中的最近對話將顯示於此）", "(Recent conversation appears here)")
+                : recent);
+        updateCallButtonUi(requested);
+        refreshAssistantControls();
+    }
+
+    @Override public void onLiveMicrophoneLevel(double dbfs, double gateDbfs, boolean sending) {
+        if (!isFinishing()) updateMicrophoneMeter(dbfs, gateDbfs, sending);
     }
 
     private void refreshGeminiKeyUi() {
@@ -640,6 +663,7 @@ public class NativeLiveActivity extends Activity {
     }
 
     private boolean isCallActive() {
+        NativeGeminiLiveClient client = liveClient();
         if (client != null && client.isRunning()) return true;
         updateStatus(CrewTheme.AMBER_400, I18n.get(this, "請先開始 Live 通話", "Please start Live Call first"));
         return false;
@@ -654,6 +678,7 @@ public class NativeLiveActivity extends Activity {
 
     private void refreshAssistantControls() {
         if (interruptionButton == null) return;
+        NativeGeminiLiveClient client = liveClient();
         boolean active = client != null && client.isRunning();
         boolean allowInterruption = active && client.isVoiceInterruptionAllowed();
         interruptionButton.setText(allowInterruption
@@ -690,13 +715,17 @@ public class NativeLiveActivity extends Activity {
         if (agentStepsSlider != null && agentStepsSlider.getProgress() != agentSteps - 1) agentStepsSlider.setProgress(agentSteps - 1);
         updateAgentSteps(agentSteps);
         if (stopAgentButton != null) {
-            boolean activeTask = active && client != null && client.hasActiveAgentTask();
-            stopAgentButton.setVisibility(activeTask ? View.VISIBLE : View.GONE);
+            boolean activeTask = active && client.hasActiveAgentTask();
+            boolean speaking = active && client.isAiSpeaking();
+            stopAgentButton.setVisibility(activeTask || speaking ? View.VISIBLE : View.GONE);
+            stopAgentButton.setText(activeTask ? I18n.get(this, "■ 停止任務", "■ Stop task")
+                    : I18n.get(this, "■ 停止回覆", "■ Stop reply"));
         }
         cameraButton.setText(I18n.get(this, "📷 拍照", "📷 Camera"));
         screenButton.setText(I18n.get(this, "▣ 看螢幕", "▣ Screen"));
         boolean muted = active && client.isAgentMuted();
-        micButton.setText(muted ? I18n.get(this, "🔇 已靜音", "🔇 Muted") : I18n.get(this, "🎙️ 聆聽", "🎙️ Listen"));
+        micButton.setText(active && client.isAiSpeaking() ? I18n.get(this, "打斷回覆", "Interrupt")
+                : muted ? I18n.get(this, "🔇 已靜音", "🔇 Muted") : I18n.get(this, "🎙️ 聆聽", "🎙️ Listen"));
         cameraButton.setEnabled(active);
         screenButton.setEnabled(active);
         micButton.setEnabled(active);
@@ -794,6 +823,7 @@ public class NativeLiveActivity extends Activity {
         boolean permission = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
                 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         boolean network = hasNetworkConnection();
+        NativeGeminiLiveClient client = liveClient();
         boolean liveReady = client != null && client.isRunning() && client.isSetupReady();
         if (!permission || !network || !liveReady) {
             String result = (permission ? "✓ 麥克風權限" : "✕ 麥克風權限") + "\n"
@@ -813,11 +843,12 @@ public class NativeLiveActivity extends Activity {
             @Override public void run() {
                 boolean micSeen = lastMicMeterAt >= startedAt && lastMicDbfs > -90d;
                 boolean sent = observedMicSend;
-                boolean stillReady = client != null && client.isRunning() && client.isSetupReady();
-                boolean protectedWhileSpeaking = client != null && client.isAiSpeaking();
+                NativeGeminiLiveClient current = liveClient();
+                boolean stillReady = current != null && current.isRunning() && current.isSetupReady();
+                boolean protectedWhileSpeaking = current != null && current.isAiSpeaking();
                 String result = "✓ 麥克風權限\n✓ 網路連線\n"
                         + (stillReady ? "✓ Gemini 已連線" : "✕ Gemini 連線已中斷") + "\n"
-                        + "✓ 播放輸出：" + (client == null ? "尚未初始化" : client.getAudioOutputBackend()) + "\n"
+                        + "✓ 播放輸出：" + (current == null ? "尚未初始化" : current.getAudioOutputBackend()) + "\n"
                         + (micSeen ? "✓ 收音 " + Math.round(lastMicDbfs) + " dB" : "✕ 沒有收到麥克風音量") + "\n"
                         + (sent ? "✓ PCM 音訊正在送出" : (protectedWhileSpeaking ? "✓ AI 播放中，收音保護啟用" : "✕ 尚未偵測到音訊送出"));
                 diagnosticText.setText(result);
@@ -834,16 +865,10 @@ public class NativeLiveActivity extends Activity {
             requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 102);
             return;
         }
-        updateStatus(CrewTheme.CYAN_400, I18n.get(this, "正在拍照並傳送…", "Capturing and sending photo..."));
-        CameraCaptureManager.capturePhoto(this, false, new CameraCaptureManager.CaptureCallback() {
-            @Override public void onSuccess(String filePath) {
-                if (client != null && client.isRunning()) client.sendCameraFrame(filePath);
-                updateStatus(CrewTheme.TEAL_400, I18n.get(NativeLiveActivity.this, "相片已傳送給 Gemini", "Photo sent to Gemini"));
-            }
-            @Override public void onError(String error) {
-                updateStatus(CrewTheme.ROSE_500, I18n.get(NativeLiveActivity.this, "相機失敗：", "Camera failed: ") + error);
-            }
-        });
+        boolean started = NativeLiveService.sendCameraSnapshot();
+        updateStatus(started ? CrewTheme.CYAN_400 : CrewTheme.ROSE_500,
+                started ? I18n.get(this, "正在拍照並傳送…", "Capturing and sending photo...")
+                        : I18n.get(this, "無法啟動相機，請確認權限", "Camera unavailable; check permission"));
     }
 
     private void updateCallButtonUi(boolean isCallActive) {
@@ -869,164 +894,29 @@ public class NativeLiveActivity extends Activity {
     }
 
     private void toggleCall() {
-        // A background call is always owned by NativeLiveService.  Do not let
-        // this screen create a second WebSocket + Oboe stream on top of it.
-        if (NativeLiveService.isActive()) {
+        if (NativeLiveService.isCallRequested()) {
             NativeLiveService.stop(this);
-            updateStatus(CrewTheme.TEXT_MUTED, I18n.get(this, "正在結束泡泡 Live 通話", "Ending floating Live call"));
-            updateCallButtonUi(false);
-            refreshAssistantControls();
+            updateStatus(CrewTheme.TEXT_MUTED, I18n.get(this, "正在結束通話", "Ending call"));
             return;
         }
-        if (callRequested || (client != null && client.isRunning())) {
-            callRequested = false;
-            if (client != null) client.stop();
-            client = null;
-            handler.removeCallbacks(connectionWatchdog);
-            handler.removeCallbacks(reconnectRunnable);
-            NativeLiveService.resumeIdleWakeIfRunning();
-            updateCallButtonUi(false);
-            updateStatus(CrewTheme.TEXT_MUTED, "通話已結束");
-            refreshAssistantControls();
-            return;
-        }
-        final String key = AppConfig.getGeminiApiKey(this).trim();
-        if (key.length() < 20) {
-            updateStatus(
-                    CrewTheme.AMBER_400,
-                    I18n.get(this,
-                            "請先到設定頁配置 Gemini API Key",
-                            "Configure your Gemini API Key in Settings first"));
+        if (AppConfig.getGeminiApiKey(this).trim().length() < 20) {
             openGeminiKeySettings(true);
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO);
             return;
         }
-        callRequested = true;
-        reconnectAttempts = 0;
-        NativeLiveService.suspendIdleWakeIfRunning();
-        startClient(key);
-    }
-
-    /** Called on the main thread by NativeLiveService before it opens audio. */
-    static void releaseLocalClientForService() {
-        NativeLiveActivity page = activeInstance;
-        if (page == null) return;
-        page.callRequested = false;
-        page.handler.removeCallbacks(page.connectionWatchdog);
-        page.handler.removeCallbacks(page.reconnectRunnable);
-        NativeGeminiLiveClient oldClient = page.client;
-        page.client = null;
-        if (oldClient != null) oldClient.stop();
-        page.updateCallButtonUi(false);
-        page.refreshAssistantControls();
-    }
-
-    private void startClient(String key) {
-        String voiceName = AppConfig.getVoiceName(this);
-        client = new NativeGeminiLiveClient(this, key, "", voiceName, AppConfig.getNoiseMode(this), AppConfig.getNoiseSuppression(this), AppConfig.getLiveTone(this), AppConfig.getCustomSystemPrompt(this), AppConfig.getInterruptionSensitivity(this), AppConfig.getAudioOutput(this), new NativeGeminiLiveClient.Listener() {
-            @Override public void onStatus(final String text) {
-                if (text != null && text.contains("已連線")) reconnectAttempts = 0;
-                updateStatus(CrewTheme.TEAL_400, text);
-            }
-            @Override public void onStopped(final String reason) {
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        // Gemini's end_voice_session deliberately reports "已結束".
-                        // Never revive a session the user or assistant intentionally closed.
-                        if (isGracefulCallEnd(reason)) {
-                            callRequested = false;
-                            client = null;
-                            handler.removeCallbacks(reconnectRunnable);
-                            handler.removeCallbacks(connectionWatchdog);
-                            NativeLiveService.resumeIdleWakeIfRunning();
-                            updateStatus(CrewTheme.TEXT_MUTED, reason);
-                            updateCallButtonUi(false);
-                            refreshAssistantControls();
-                        } else if (!callRequested) {
-                            NativeLiveService.resumeIdleWakeIfRunning();
-                            updateStatus(CrewTheme.TEXT_MUTED, reason);
-                            handler.removeCallbacks(connectionWatchdog);
-                            updateCallButtonUi(false);
-                            refreshAssistantControls();
-                        } else if (reconnectAttempts < 3) {
-                            reconnectAttempts++;
-                            client = null;
-                            updateStatus(CrewTheme.AMBER_400, "連線中斷，正在重新連線（" + reconnectAttempts + "/3）…");
-                            handler.removeCallbacks(connectionWatchdog);
-                            handler.postDelayed(reconnectRunnable, 900L * reconnectAttempts);
-                        } else {
-                            callRequested = false;
-                            NativeLiveService.resumeIdleWakeIfRunning();
-                            updateStatus(CrewTheme.ROSE_400, "重連 3 次仍失敗：" + reason);
-                            handler.removeCallbacks(connectionWatchdog);
-                            updateCallButtonUi(false);
-                            refreshAssistantControls();
-                        }
-                    }
-                });
-            }
-            @Override public void onTranscript(final String role, final String text) {
-                runOnUiThread(new Runnable() { @Override public void run() { appendTranscript(role, text); } });
-            }
-            @Override public void onSpeakingChanged(final boolean speaking) {
-                if (speaking) {
-                    updateStatus(CrewTheme.AMBER_400, "🔊 Gemini 正在說話...");
-                } else {
-                    updateStatus(CrewTheme.EMERALD_400, "🎙️ 聆聽中 (雙向全雙工)");
-                }
-            }
-            @Override public void onMicrophoneLevel(final double dbfs, final double gateDbfs, final boolean sending) {
-                runOnUiThread(new Runnable() {
-                    @Override public void run() { updateMicrophoneMeter(dbfs, gateDbfs, sending); }
-                });
-            }
-        });
-        client.setAgentMaxSteps(AppConfig.getAgentMaxSteps(this));
-        client.start();
-        handler.removeCallbacks(connectionWatchdog);
-        handler.postDelayed(connectionWatchdog, 18000);
-        updateCallButtonUi(true);
-        refreshAssistantControls();
-    }
-
-    private boolean isGracefulCallEnd(String reason) {
-        String text = reason == null ? "" : reason.trim();
-        return "已結束".equals(text) || text.contains("使用者結束") || text.contains("掛斷");
-    }
-
-    private void appendTranscript(String role, String text) {
-        if (text == null || text.trim().isEmpty()) return;
-        String existing = transcript.getText().toString();
-        if (existing.startsWith("（通話中的")) existing = "";
-        boolean sameSpeaker = role.equals(lastTranscriptRole) && !existing.isEmpty();
-        String prefix = sameSpeaker ? "" : (existing.isEmpty() ? "" : "\n") + (role.equalsIgnoreCase("user") ? "🧑 我：" : "🤖 Gemini：");
-        String fragment = text.trim();
-        boolean needSpace = false;
-        if (sameSpeaker && !existing.isEmpty() && !fragment.isEmpty()) {
-            char lastC = existing.charAt(existing.length() - 1);
-            char firstC = fragment.charAt(0);
-            boolean lastIsAlpha = Character.isLetterOrDigit(lastC);
-            boolean firstIsAlpha = Character.isLetterOrDigit(firstC);
-            boolean lastIsPunct = (lastC == '.' || lastC == ',' || lastC == '!' || lastC == '?' || lastC == ';' || lastC == ':');
-            boolean lastIsCjk = (lastC >= 0x4E00 && lastC <= 0x9FFF) || (lastC >= 0x3400 && lastC <= 0x4DBF);
-            boolean firstIsCjk = (firstC >= 0x4E00 && firstC <= 0x9FFF) || (firstC >= 0x3400 && firstC <= 0x4DBF);
-
-            if (!lastIsCjk && !firstIsCjk && (lastIsAlpha || lastIsPunct) && firstIsAlpha) {
-                needSpace = true;
-            }
-        }
-        String next = existing + prefix + (needSpace ? " " : "") + fragment;
-        if (next.length() > 12000) next = next.substring(next.length() - 12000);
-        transcript.setText(next);
-        lastTranscriptRole = role;
+        NativeLiveService.start(this);
+        onRuntimeStateChanged();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_RECORD_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) toggleCall();
+        if (requestCode == REQUEST_RECORD_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            if (!NativeLiveService.isCallRequested()) toggleCall();
+        }
         else if (requestCode == REQUEST_RECORD_AUDIO) updateStatus(CrewTheme.ROSE_500, "未取得麥克風權限");
     }
 
@@ -1071,12 +961,9 @@ public class NativeLiveActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (activeInstance == this) activeInstance = null;
-        callRequested = false;
-        if (client != null) client.stop();
-        handler.removeCallbacks(connectionWatchdog);
-        handler.removeCallbacks(reconnectRunnable);
-        NativeLiveService.resumeIdleWakeIfRunning();
+        NativeLiveService.clearRuntimeStateListener(this);
+        handler.removeCallbacksAndMessages(null);
+        // Closing controls is not hanging up. Only the service owns Live audio.
         super.onDestroy();
     }
 }

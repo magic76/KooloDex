@@ -249,14 +249,14 @@ public class MainActivity extends Activity
         statusCard.setOnClickListener(v -> openFirstReadinessFix());
         root.addView(statusCard);
 
-        boolean liveActive = NativeLiveService.isActive();
+        boolean liveActive = NativeLiveService.isCallRequested();
         Button liveButton = new Button(this);
         liveButton.setText(
                 liveActive
-                        ? I18n.get(this, "通話中 · 開啟控制", "Live · Open controls")
+                        ? I18n.get(this, "開啟 Crew", "Open Crew")
                         : (!isCoreAssistantReady()
                                 ? I18n.get(this, "繼續設定", "Continue setup")
-                                : I18n.get(this, "開始對話", "Start conversation")));
+                                : I18n.get(this, "呼叫 Crew", "Call Crew")));
         liveButton.setCompoundDrawables(
                 CrewIcons.drawable(this, CrewIcons.VOICE, Color.WHITE, dp(20)),
                 null, null, null);
@@ -269,11 +269,15 @@ public class MainActivity extends Activity
         liveButton.setBackground(CrewTheme.createGradientButton(
                 this, CrewTheme.TEAL_500, CrewTheme.INDIGO_500, 16));
         liveButton.setOnClickListener(v -> {
-            if (!NativeLiveService.isActive() && !isCoreAssistantReady()) {
+            if (!NativeLiveService.isCallRequested() && !isCoreAssistantReady()) {
                 openFirstReadinessFix();
                 return;
             }
-            startActivity(new Intent(MainActivity.this, NativeLiveActivity.class));
+            // Start from the visible Activity; both displays control this service.
+            NativeLiveService.start(MainActivity.this);
+            FloatingBubbleManager.getInstance(MainActivity.this).openAssistantFromHome(() -> {
+                if (!isFinishing()) startActivity(new Intent(MainActivity.this, NativeLiveActivity.class));
+            });
         });
 
         LinearLayout.LayoutParams liveLp = new LinearLayout.LayoutParams(
