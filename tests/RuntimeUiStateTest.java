@@ -31,6 +31,20 @@ public final class RuntimeUiStateTest {
         check(legacy.phase == RuntimeUiState.Phase.CONTEXT_READY,
                 "legacy compatibility maps context state");
 
+        RuntimeUiState ready = RuntimeUiState.assistant(true, false, false, false, false, null, false);
+        check(ready.phase == RuntimeUiState.Phase.CONNECTING, "pending is not listening");
+        check(RuntimeUiState.assistant(true, true, false, false, true, null, true).phase
+                == RuntimeUiState.Phase.MUTED, "muted phase");
+        check(RuntimeUiState.assistant(true, true, true, true, true, null, true).phase
+                == RuntimeUiState.Phase.WORKING, "task precedes speech and mute");
+        check(RuntimeUiState.assistant(true, true, false, true, true, null, true).phase
+                == RuntimeUiState.Phase.SPEAKING, "speech precedes mute");
+        check(RuntimeUiState.assistant(true, true, false, false, false, null, true).phase
+                == RuntimeUiState.Phase.LISTENING, "ready call listens");
+        check(RuntimeUiState.assistant(false, false, false, false, false, failed, false).isError(),
+                "failed startup remains visible");
+        check(RuntimeUiState.assistant(false, false, true, true, true, null, false).phase
+                == RuntimeUiState.Phase.IDLE, "idle ignores obsolete flags");
         System.out.println("PASS RuntimeUiStateTest: " + assertions + " checks");
     }
 }
