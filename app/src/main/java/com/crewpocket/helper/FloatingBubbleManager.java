@@ -1785,12 +1785,19 @@ public class FloatingBubbleManager {
 
                     windowManager.addView(bubbleContainer, bubbleParams);
                     isDocked = false;
-                    scheduleAutoDock();
+                    if (NativeLiveService.isActive()) {
+                        lastLiveStripActive = true;
+                        expandBubbleActions();
+                    } else {
+                        lastLiveStripActive = false;
+                        scheduleAutoDock();
+                    }
                     if (onShown != null) onShown.run();
                 } catch (Exception e) {
                     bubbleContainer = null;
                     bubbleView = null;
                     bubbleActionStrip = null;
+                    lastLiveStripActive = false;
                     e.printStackTrace();
                 }
             }
@@ -2342,12 +2349,14 @@ public class FloatingBubbleManager {
                 }
                 refreshVoiceControls();
                 if (active && !lastLiveStripActive) {
-                    lastLiveStripActive = true;
-                    wakeBubbleFromDock();
-                    if (bubbleActionStrip != null && !bubbleActionStrip.isShowing()) {
-                        expandBubbleActions();
-                    } else {
-                        refreshBubbleActionStripIfShowing();
+                    if (bubbleActionStrip != null) {
+                        lastLiveStripActive = true;
+                        wakeBubbleFromDock();
+                        if (!bubbleActionStrip.isShowing()) {
+                            expandBubbleActions();
+                        } else {
+                            refreshBubbleActionStripIfShowing();
+                        }
                     }
                 } else if (!active && lastLiveStripActive) {
                     lastLiveStripActive = false;
