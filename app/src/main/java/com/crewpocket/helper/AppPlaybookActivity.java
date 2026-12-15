@@ -39,6 +39,8 @@ public class AppPlaybookActivity extends Activity {
     private LinearLayout content;
     private final HashMap<String, Integer> actionCounts = new HashMap<>();
     private final HashMap<String, Integer> procedureCounts = new HashMap<>();
+    private final HashMap<String, ArrayList<String>> verifiedScopes = new HashMap<>();
+    private boolean advancedExpanded = false;
     private String incomingSharedLink = "";
     private boolean incomingShareHandled = false;
 
@@ -164,14 +166,18 @@ public class AppPlaybookActivity extends Activity {
         text.addView(title);
         TextView subtitle = new TextView(this);
         subtitle.setText(I18n.get(this,
-                "依 App 查看 Crew 學會的操作與能力",
-                "What Crew knows about each app"));
+                "查看已驗證流程與快速入口",
+                "Verified procedures and available shortcuts"));
         subtitle.setTextSize(11);
         subtitle.setTextColor(CrewTheme.TEXT_SECONDARY);
         text.addView(subtitle);
         heading.addView(text, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         content.addView(heading);
+
+        LinearLayout advancedOptions = new LinearLayout(this);
+        advancedOptions.setOrientation(LinearLayout.VERTICAL);
+        advancedOptions.setVisibility(advancedExpanded ? View.VISIBLE : View.GONE);
 
         TextView explanation = new TextView(this);
         explanation.setText(I18n.get(this,
@@ -181,14 +187,14 @@ public class AppPlaybookActivity extends Activity {
         explanation.setTextColor(CrewTheme.TEXT_SECONDARY);
         explanation.setLineSpacing(dp(2), 1.08f);
         explanation.setPadding(0, dp(14), 0, dp(12));
-        content.addView(explanation);
+        advancedOptions.addView(explanation);
 
         TextView stats = new TextView(this);
         stats.setText(I18n.get(this,
-                "經驗 " + store.learnedRuleCount() + " · 快速能力 "
+                "自訂提示 " + store.learnedRuleCount() + " · 快速入口設定 "
                         + capabilityStore.capabilityCount() + " · 自主 "
                         + autonomyStore.trustedCount() + " 個",
-                "Guidance " + store.learnedRuleCount() + " · capabilities "
+                "Guidance " + store.learnedRuleCount() + " · shortcut definitions "
                         + capabilityStore.capabilityCount() + " · "
                         + autonomyStore.trustedCount() + " trusted"));
         stats.setTextSize(11);
@@ -196,11 +202,11 @@ public class AppPlaybookActivity extends Activity {
         stats.setPadding(dp(12), dp(9), dp(12), dp(9));
         stats.setBackground(CrewTheme.createCard(
                 this, CrewTheme.BG_SURFACE, CrewTheme.BORDER_SUBTLE, 12));
-        content.addView(stats);
+        advancedOptions.addView(stats);
 
         Button add = new Button(this);
         add.setAllCaps(false);
-        add.setText(I18n.get(this, "＋ 新增 App 經驗", "+ Add App Guidance"));
+        add.setText(I18n.get(this, "＋ 教 Crew 新操作", "+ Teach Crew an action"));
         add.setTextSize(13);
         add.setTypeface(Typeface.DEFAULT_BOLD);
         add.setTextColor(Color.WHITE);
@@ -235,7 +241,7 @@ public class AppPlaybookActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         dp(46));
         capabilityLp.setMargins(0, 0, 0, dp(7));
-        content.addView(addCapability, capabilityLp);
+        advancedOptions.addView(addCapability, capabilityLp);
 
         Button addTrusted = new Button(this);
         addTrusted.setAllCaps(false);
@@ -254,10 +260,10 @@ public class AppPlaybookActivity extends Activity {
         LinearLayout.LayoutParams trustedLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         trustedLp.setMargins(0, 0, 0, dp(18));
-        content.addView(addTrusted, trustedLp);
+        advancedOptions.addView(addTrusted, trustedLp);
 
         TextView section = new TextView(this);
-        section.setText(I18n.get(this, "已知 App", "KNOWN APPS"));
+        section.setText(I18n.get(this, "我的 App", "MY APPS"));
         section.setTextSize(11);
         section.setTypeface(Typeface.DEFAULT_BOLD);
         section.setTextColor(CrewTheme.INDIGO_400);
@@ -267,7 +273,25 @@ public class AppPlaybookActivity extends Activity {
         actionCounts.clear();
         procedureCounts.clear();
         countByPackage(new LearnedUiMappingStore(this).dumpForDebug(""), actionCounts);
-        countByPackage(new RefinedMemoryStore(this).dumpForDebug(), procedureCounts);
+        JSONArray memories = new RefinedMemoryStore(this).dumpForDebug();
+        countByPackage(memories, procedureCounts);
+        verifiedScopes.clear();
+        for (int i = 0; i < memories.length(); i++) {
+            JSONObject item = memories.optJSONObject(i);
+            if (item == null || !AppSkillSummaryPolicy.isVerifiedProcedure(
+                    item.optString("type", ""), item.optBoolean("enabled", false),
+                    item.optString("state", ""), item.optInt("successCount", 0),
+                    item.optLong("lastVerifiedAt", 0L))) continue;
+            String pkg = item.optString("packageName", "").trim();
+            String scope = item.optString("scope", "").trim();
+            if (pkg.isEmpty() || !RefinedMemoryPolicy.isEligibleScope(scope)) continue;
+            ArrayList<String> scopes = verifiedScopes.get(pkg);
+            if (scopes == null) {
+                scopes = new ArrayList<>();
+                verifiedScopes.put(pkg, scopes);
+            }
+            if (!scopes.contains(scope)) scopes.add(scope);
+        }
 
         ArrayList<String> packages = store.profilePackages();
         HashSet<String> packageSet = new HashSet<String>(packages);
@@ -305,15 +329,29 @@ public class AppPlaybookActivity extends Activity {
 
         for (String pkg : packages) content.addView(makeAppCard(pkg));
 
-        TextView advanced = sectionLabel(I18n.get(this, "進階", "ADVANCED"));
-        advanced.setPadding(dp(4), dp(16), 0, dp(6));
-        content.addView(advanced);
+        Button advanced = new Button(this);
+        advanced.setAllCaps(false);
+        advanced.setText(advancedExpanded
+                ? I18n.get(this, "進階管理 ▴", "Advanced management ▴")
+                : I18n.get(this, "進階管理 ▾", "Advanced management ▾"));
+        advanced.setOnClickListener(v -> {
+            advancedExpanded = !advancedExpanded;
+            advancedOptions.setVisibility(advancedExpanded ? View.VISIBLE : View.GONE);
+            advanced.setText(advancedExpanded
+                    ? I18n.get(this, "進階管理 ▴", "Advanced management ▴")
+                    : I18n.get(this, "進階管理 ▾", "Advanced management ▾"));
+        });
+        LinearLayout.LayoutParams advancedLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        advancedLp.setMargins(0, dp(12), 0, dp(6));
+        content.addView(advanced, advancedLp);
+        content.addView(advancedOptions);
         Button manageMemory = new Button(this);
         manageMemory.setAllCaps(false);
         manageMemory.setText(I18n.get(this, "管理詳細記憶與歷史紀錄", "Manage detailed memory & history"));
         manageMemory.setOnClickListener(v -> startActivity(
                 new Intent(this, CrewLearnedActivity.class)));
-        content.addView(manageMemory, new LinearLayout.LayoutParams(
+        advancedOptions.addView(manageMemory, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
     }
 
@@ -338,7 +376,6 @@ public class AppPlaybookActivity extends Activity {
 
     private View makeAppCard(final String packageName) {
         AppRuntimeAdapter adapter = AppRuntimeRegistry.forPackage(packageName);
-        JSONArray rules = store.rulesFor(packageName);
         String label = store.labelFor(packageName);
 
         LinearLayout card = new LinearLayout(this);
@@ -365,47 +402,31 @@ public class AppPlaybookActivity extends Activity {
         name.setTextColor(CrewTheme.TEXT_PRIMARY);
         info.addView(name);
 
-        boolean trustedAutonomy =
-                autonomyStore.isTrusted(packageName);
-        int capabilityCount =
-                capabilityRegistry
-                        .capabilitiesFor(packageName)
-                        .length();
-        String summary;
-        if (adapter != null && rules.length() > 0) {
-            summary = I18n.get(this,
-                    "內建 Runtime · " + rules.length() + " 條自訂經驗",
-                    "Built-in Runtime · " + rules.length() + " learned rules");
-        } else if (adapter != null) {
-            summary = I18n.get(this, "內建 Runtime 規則", "Built-in Runtime guidance");
-        } else {
-            summary = rules.length() + " " + I18n.get(this, "條自訂經驗", "learned rules");
+        ArrayList<String> scopes = verifiedScopes.get(packageName);
+        ArrayList<String> names = new ArrayList<>();
+        if (scopes != null) {
+            for (String scope : scopes) {
+                String nameForScope = AppSkillSummaryPolicy.scopeLabel(scope, I18n.isEn(this));
+                if (!names.contains(nameForScope)) names.add(nameForScope);
+            }
         }
-        if (capabilityCount > 0) {
-            summary = capabilityCount
-                    + I18n.get(this, " 個快速能力 · ", " capabilities · ")
-                    + summary;
-        }
-        if (trustedAutonomy) {
-            summary = I18n.get(this, "自主操作 ON · ", "Autonomy ON · ")
-                    + summary;
-        }
-        TextView detail = new TextView(this);
-        detail.setText(summary);
-        detail.setTextSize(10.5f);
-        detail.setTextColor(adapter != null ? CrewTheme.TEAL_300 : CrewTheme.TEXT_SECONDARY);
+        String verified = names.isEmpty()
+                ? I18n.get(this, "尚無已驗證流程", "No verified procedures yet")
+                : I18n.get(this, "已驗證：", "Verified: ")
+                        + android.text.TextUtils.join(" · ", names);
+        TextView detail = bodyText(verified);
+        detail.setTextSize(12f);
+        detail.setTextColor(names.isEmpty() ? CrewTheme.TEXT_SECONDARY : CrewTheme.TEAL_300);
         info.addView(detail);
-        TextView learned = bodyText(memorySummary(packageName));
-        learned.setTextSize(10.5f);
-        info.addView(learned);
 
-        TextView pkg = new TextView(this);
-        pkg.setText(packageName);
-        pkg.setTextSize(9.5f);
-        pkg.setTextColor(CrewTheme.TEXT_MUTED);
-        pkg.setSingleLine(true);
-        pkg.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        info.addView(pkg);
+        JSONArray capabilities = capabilityRegistry.capabilitiesFor(packageName);
+        if (capabilities.length() > 0) {
+            TextView shortcuts = bodyText(I18n.get(this,
+                    "快速入口（設定／偵測）：" + capabilities.length() + " 個",
+                    "Shortcuts (configured/detected): " + capabilities.length()));
+            shortcuts.setTextSize(11f);
+            info.addView(shortcuts);
+        }
         card.addView(info, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -446,13 +467,16 @@ public class AppPlaybookActivity extends Activity {
         pkg.setTextSize(9.5f);
         pkg.setTextColor(CrewTheme.TEXT_MUTED);
         pkg.setPadding(0, 0, 0, dp(10));
-        root.addView(pkg);
+        LinearLayout profileAdvanced = new LinearLayout(this);
+        profileAdvanced.setOrientation(LinearLayout.VERTICAL);
+        profileAdvanced.setVisibility(View.GONE);
+        profileAdvanced.addView(pkg);
         TextView learned = bodyText(memorySummary(packageName));
-        root.addView(learned);
+        profileAdvanced.addView(learned);
         TextView memoryHint = bodyText(I18n.get(this,
                 "包含已停用或待確認的記憶；可在 App 技能的進階區管理所有 App 的詳細記憶。",
                 "Counts include disabled or pending entries. Manage detailed memory for all apps in App Skills > Advanced."));
-        root.addView(memoryHint);
+        profileAdvanced.addView(memoryHint);
 
         final LinearLayout autonomyRow = new LinearLayout(this);
         autonomyRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -518,16 +542,16 @@ public class AppPlaybookActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         autonomyLp.setMargins(0, 0, 0, dp(12));
-        root.addView(autonomyRow, autonomyLp);
+        profileAdvanced.addView(autonomyRow, autonomyLp);
 
         if (adapter != null) {
             TextView builtInTitle = sectionLabel(I18n.get(
                     this, "內建 Runtime 經驗", "BUILT-IN RUNTIME GUIDANCE"));
-            root.addView(builtInTitle);
+            profileAdvanced.addView(builtInTitle);
             TextView builtIn = bodyText(adapter.displayGuidance(this));
             builtIn.setBackground(CrewTheme.createCard(
                     this, Color.argb(32, 20, 184, 166), CrewTheme.BORDER_TEAL, 10));
-            root.addView(builtIn);
+            profileAdvanced.addView(builtIn);
         }
 
         TextView capabilityTitle = sectionLabel(I18n.get(
@@ -536,6 +560,9 @@ public class AppPlaybookActivity extends Activity {
                 "FAST CAPABILITIES"));
         capabilityTitle.setPadding(0, dp(12), 0, dp(6));
         root.addView(capabilityTitle);
+        root.addView(bodyText(I18n.get(this,
+                "以下是已設定或偵測到的快速入口，不代表操作已成功驗證。",
+                "These are configured or detected shortcuts, not proof of successful execution.")));
 
         JSONArray capabilities =
                 capabilityRegistry.capabilitiesFor(packageName);
@@ -642,9 +669,12 @@ public class AppPlaybookActivity extends Activity {
         root.addView(addCapabilityRule, addCapabilityRuleLp);
 
         TextView learnedTitle = sectionLabel(I18n.get(
-                this, "自訂經驗", "LEARNED GUIDANCE"));
+                this, "自訂操作提示", "CUSTOM GUIDANCE"));
         learnedTitle.setPadding(0, dp(12), 0, dp(6));
         root.addView(learnedTitle);
+        root.addView(bodyText(I18n.get(this,
+                "由你提供的提示，並非已驗證技能。",
+                "User-provided hints, not verified skills.")));
 
         if (rules.length() == 0) {
             TextView none = bodyText(I18n.get(this,
@@ -675,7 +705,7 @@ public class AppPlaybookActivity extends Activity {
                 row.addView(guidance);
                 TextView source = new TextView(this);
                 source.setText(AppPlaybookStore.SOURCE_VOICE.equals(rule.optString("source", ""))
-                        ? I18n.get(this, "語音學習", "Learned by voice")
+                        ? I18n.get(this, "語音提供", "Provided by voice")
                         : I18n.get(this, "手動建立", "Added manually"));
                 source.setTextSize(9);
                 source.setTextColor(CrewTheme.TEXT_MUTED);
@@ -709,6 +739,20 @@ public class AppPlaybookActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         addLp.setMargins(0, dp(8), 0, 0);
         root.addView(addRule, addLp);
+
+        Button profileToggle = new Button(this);
+        profileToggle.setAllCaps(false);
+        profileToggle.setText(I18n.get(this, "進階管理 ▾", "Advanced management ▾"));
+        profileToggle.setOnClickListener(v -> {
+            boolean expanded = profileAdvanced.getVisibility() != View.VISIBLE;
+            profileAdvanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            profileToggle.setText(expanded
+                    ? I18n.get(this, "進階管理 ▴", "Advanced management ▴")
+                    : I18n.get(this, "進階管理 ▾", "Advanced management ▾"));
+        });
+        root.addView(profileToggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        root.addView(profileAdvanced);
 
         new AlertDialog.Builder(this)
                 .setTitle(label.isEmpty() ? packageName : label)
