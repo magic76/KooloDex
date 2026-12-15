@@ -131,7 +131,6 @@ public class FloatingBubbleManager {
     private WindowManager.LayoutParams dialogParams = null;
     private boolean isDialogShowing = false;
     private String currentState = "IDLE";
-    private boolean nativeLiveRequested = false;
     private String latestLiveStatus = "待命";
     private RuntimeUiState latestLiveUiState = RuntimeUiState.idle("待命");
     private double latestMicDbfs = -96d;
@@ -1639,6 +1638,7 @@ public class FloatingBubbleManager {
                         private int initialX, initialY;
                         private float initialTouchX, initialTouchY;
                         private boolean moved = false;
+                        private boolean gestureCanceled = false;
                         private boolean removeTargetEntered = false;
 
                         @Override
@@ -1655,13 +1655,14 @@ public class FloatingBubbleManager {
                                             : size);
                             int rightLimit = screenWidth - visibleWidth - dp(2);
 
-                            switch (event.getAction()) {
+                            switch (event.getActionMasked()) {
                                 case MotionEvent.ACTION_DOWN:
                                     initialX = bubbleParams.x;
                                     initialY = bubbleParams.y;
                                     initialTouchX = event.getRawX();
                                     initialTouchY = event.getRawY();
                                     moved = false;
+                                    gestureCanceled = false;
                                     removeTargetEntered = false;
                                     dismissBubbleRemoveTarget();
                                     if (isDocked) {
@@ -1671,10 +1672,15 @@ public class FloatingBubbleManager {
                                     }
                                     return true;
 
+                                case MotionEvent.ACTION_POINTER_DOWN:
+                                case MotionEvent.ACTION_POINTER_UP:
+                                    gestureCanceled = true;
+                                    return true;
                                 case MotionEvent.ACTION_MOVE:
                                     float moveDist = (float) Math.hypot(
                                             event.getRawX() - initialTouchX,
                                             event.getRawY() - initialTouchY);
+                                    if (moveDist >= dp(14)) gestureCanceled = true;
                                     if (moveDist > dp(32) && !moved) {
                                         moved = true;
                                         collapseBubbleActions(false);
@@ -1744,19 +1750,21 @@ public class FloatingBubbleManager {
                                         bubbleView.setScaleY(1.0f);
                                     }
 
-                                    if (!moved && event.getActionMasked() == MotionEvent.ACTION_UP) {
-                                        float distance = (float) Math.hypot(
-                                                event.getRawX() - initialTouchX,
-                                                event.getRawY() - initialTouchY);
-                                        if (distance < dp(14)) {
-                                            vibrateShort();
-                                            if (event.getEventTime() - event.getDownTime()
-                                                    >= android.view.ViewConfiguration.getLongPressTimeout()) {
-                                                v.performLongClick();
-                                            } else {
-                                                v.performClick();
-                                            }
-                                        }
+                                    float distance = (float) Math.hypot(
+                                            event.getRawX() - initialTouchX,
+                                            event.getRawY() - initialTouchY);
+                                    AssistantSurfacePolicy.Gesture gesture = AssistantSurfacePolicy.releaseGesture(
+                                            moved || gestureCanceled,
+                                            event.getActionMasked() == MotionEvent.ACTION_UP,
+                                            distance, dp(14),
+                                            event.getEventTime() - event.getDownTime(),
+                                            android.view.ViewConfiguration.getLongPressTimeout());
+                                    if (gesture == AssistantSurfacePolicy.Gesture.HOLD) {
+                                        vibrateShort();
+                                        v.performLongClick();
+                                    } else if (gesture == AssistantSurfacePolicy.Gesture.TAP) {
+                                        vibrateShort();
+                                        v.performClick();
                                     }
                                     snapBubbleToEdge();
                                     restoreBubbleActionChipIfNeeded();
@@ -2291,7 +2299,6 @@ public class FloatingBubbleManager {
             final boolean active) {
         mainHandler.post(new Runnable() {
             @Override public void run() {
-                nativeLiveRequested = active;
                 latestLiveUiState = state == null
                         ? RuntimeUiState.fromLiveStatus("", active)
                         : state;
@@ -2497,7 +2504,7 @@ public class FloatingBubbleManager {
 
     /** Home uses the very same dock when the user has enabled the bubble. */
     void openAssistantFromHome(Runnable fallback) {
-        if (!canDrawOverlays() || !isBubbleShowing()) {
+        if (!AssistantSurfacePolicy.useFloatingDock(canDrawOverlays(), isBubbleShowing())) {
             if (fallback != null) fallback.run();
             return;
         }
@@ -2657,11 +2664,10 @@ public class FloatingBubbleManager {
                             new LinearLayout.LayoutParams(dp(38), dp(38)));
 
                     TextView close = new TextView(context);
-                    close.setText("✕");
+                    close.setText("−");
                     close.setTextSize(18);
                     close.setGravity(Gravity.CENTER);
                     close.setTextColor(Color.parseColor("#A1A1AA"));
-                    close.setText("−");
                     close.setContentDescription("收合助理，不中斷通話");
                     close.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View v) {
@@ -2990,6 +2996,18 @@ public class FloatingBubbleManager {
                     region.setOnClickListener(v -> startRegionSelection());
                     helperRow.addView(region, new LinearLayout.LayoutParams(0, dp(44), 1f));
                     voiceSettingsPanel.addView(helperRow);
+
+                    TextView diagnostics = makeVoiceSettingButton();
+                    diagnostics.setText("文字指令與語音自檢");
+                    diagnostics.setOnClickListener(v -> {
+                        hideVoiceControls();
+                        Intent intent = new Intent(context, NativeLiveActivity.class);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        try { context.startActivity(intent); }
+                        catch (Exception error) { showCompactStatus("無法開啟自檢", "請從 Crew Helper 重試"); }
+                    });
+                    voiceSettingsPanel.addView(diagnostics, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
 
                     voiceSettingsChoices = new LinearLayout(context);
                     voiceSettingsChoices.setOrientation(
