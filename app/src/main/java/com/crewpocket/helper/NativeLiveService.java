@@ -855,7 +855,8 @@ public class NativeLiveService extends Service {
     /** 0085: one-shot screen observation for the Bubble Mini Console. */
     static boolean sendScreenSnapshot() {
         NativeLiveService running = instance;
-        if (running == null || !active || running.client == null) return false;
+        if (running == null || !active || running.client == null
+                || !running.client.isSetupReady()) return false;
         try {
             running.client.sendScreenFrame();
             return true;
@@ -869,6 +870,7 @@ public class NativeLiveService extends Service {
     static boolean sendCameraSnapshot() {
         final NativeLiveService running = instance;
         if (running == null || !active || running.client == null
+                || !running.client.isSetupReady() || running.sharingCamera
                 || !running.ensureCameraForeground()) return false;
         final NativeGeminiLiveClient captureClient = running.client;
         try {

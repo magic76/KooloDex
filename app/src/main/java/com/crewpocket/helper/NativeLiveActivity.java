@@ -715,14 +715,16 @@ public class NativeLiveActivity extends Activity implements NativeLiveService.Ru
             stopAgentButton.setText(activeTask ? I18n.get(this, "■ 停止任務", "■ Stop task")
                     : I18n.get(this, "■ 停止回覆", "■ Stop reply"));
         }
-        cameraButton.setText(I18n.get(this, "📷 拍照", "📷 Camera"));
+        cameraButton.setText(NativeLiveService.isCameraSharing()
+                ? I18n.get(this, "停止相機", "Stop camera") : I18n.get(this, "📷 拍照", "📷 Photo"));
         screenButton.setText(I18n.get(this, "▣ 看螢幕", "▣ Screen"));
         boolean muted = active && client.isAgentMuted();
         micButton.setText(active && client.isAiSpeaking() ? I18n.get(this, "打斷回覆", "Interrupt")
                 : muted ? I18n.get(this, "🔇 已靜音", "🔇 Muted") : I18n.get(this, "🎙️ 聆聽", "🎙️ Listen"));
-        cameraButton.setEnabled(active);
-        screenButton.setEnabled(active);
-        micButton.setEnabled(active);
+        boolean ready = active && client.isSetupReady();
+        cameraButton.setEnabled(ready || NativeLiveService.isCameraSharing());
+        screenButton.setEnabled(ready);
+        micButton.setEnabled(ready);
         int inactive = Color.parseColor("#475569");
         cameraButton.setTextColor(active ? CrewTheme.TEXT_PRIMARY : inactive);
         screenButton.setTextColor(active ? CrewTheme.TEXT_PRIMARY : inactive);
@@ -859,6 +861,11 @@ public class NativeLiveActivity extends Activity implements NativeLiveService.Ru
             requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 102);
             return;
         }
+        if (NativeLiveService.isCameraSharing()) {
+            NativeLiveService.toggleCameraSharing();
+            refreshAssistantControls();
+            return;
+        }
         boolean started = NativeLiveService.sendCameraSnapshot();
         updateStatus(started ? CrewTheme.CYAN_400 : CrewTheme.ROSE_500,
                 started ? I18n.get(this, "正在拍照並傳送…", "Capturing and sending photo...")
@@ -909,7 +916,7 @@ public class NativeLiveActivity extends Activity implements NativeLiveService.Ru
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_RECORD_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
-            if (!NativeLiveService.isCallRequested()) toggleCall();
+            refreshAssistantControls(); // permission alone never starts a call
         }
         else if (requestCode == REQUEST_RECORD_AUDIO) updateStatus(CrewTheme.ROSE_500, "未取得麥克風權限");
     }
