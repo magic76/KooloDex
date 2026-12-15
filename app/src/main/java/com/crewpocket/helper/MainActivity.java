@@ -24,6 +24,8 @@ public class MainActivity extends Activity
         implements NativeLiveService.RuntimeStateListener {
     static final String EXTRA_OPEN_GEMINI_KEY_SETTINGS = "crew.open_gemini_key_settings";
     static final String EXTRA_OPEN_SCREEN_ACTIONS_SETTINGS = "crew.open_screen_actions_settings";
+    static final String EXTRA_REQUEST_MICROPHONE = "crew.request_microphone";
+    static final String EXTRA_REQUEST_CAMERA = "crew.request_camera";
     private TextView statusDot;
     private TextView statusText;
     private TextView statusDetail;
@@ -104,14 +106,15 @@ public class MainActivity extends Activity
             }, 180L);
         }
 
-        // Request only runtime permissions when needed
-        checkAndRequestPermissions();
+        // Request permissions only after the user invokes the corresponding feature.
+        handlePermissionIntent(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handlePermissionIntent(intent);
         if (intent != null && intent.getBooleanExtra(
                 EXTRA_OPEN_SCREEN_ACTIONS_SETTINGS, false)) {
             intent.removeExtra(EXTRA_OPEN_SCREEN_ACTIONS_SETTINGS);
@@ -251,7 +254,9 @@ public class MainActivity extends Activity
         liveButton.setText(
                 liveActive
                         ? I18n.get(this, "通話中 · 開啟控制", "Live · Open controls")
-                        : I18n.get(this, "開始對話", "Start conversation"));
+                        : (!isCoreAssistantReady()
+                                ? I18n.get(this, "繼續設定", "Continue setup")
+                                : I18n.get(this, "開始對話", "Start conversation")));
         liveButton.setCompoundDrawables(
                 CrewIcons.drawable(this, CrewIcons.VOICE, Color.WHITE, dp(20)),
                 null, null, null);
@@ -263,8 +268,13 @@ public class MainActivity extends Activity
         liveButton.setGravity(Gravity.CENTER);
         liveButton.setBackground(CrewTheme.createGradientButton(
                 this, CrewTheme.TEAL_500, CrewTheme.INDIGO_500, 16));
-        liveButton.setOnClickListener(v -> startActivity(
-                new Intent(MainActivity.this, NativeLiveActivity.class)));
+        liveButton.setOnClickListener(v -> {
+            if (!NativeLiveService.isActive() && !isCoreAssistantReady()) {
+                openFirstReadinessFix();
+                return;
+            }
+            startActivity(new Intent(MainActivity.this, NativeLiveActivity.class));
+        });
 
         LinearLayout.LayoutParams liveLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
@@ -1139,23 +1149,18 @@ public class MainActivity extends Activity
             .show();
     }
 
-    private void checkAndRequestPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 301);
+    private void handlePermissionIntent(Intent intent) {
+        if (intent == null) return;
+        boolean microphone = intent.getBooleanExtra(EXTRA_REQUEST_MICROPHONE, false);
+        boolean camera = intent.getBooleanExtra(EXTRA_REQUEST_CAMERA, false);
+        intent.removeExtra(EXTRA_REQUEST_MICROPHONE);
+        intent.removeExtra(EXTRA_REQUEST_CAMERA);
+        if (microphone) {
+            if (!hasMicrophonePermission()) {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 991);
             }
-            if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 101);
-            }
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission("android.permission.READ_MEDIA_IMAGES") != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{"android.permission.READ_MEDIA_IMAGES"}, 102);
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE}, 102);
-            }
+        } else if (camera) {
+            requestCameraPermission();
         }
     }
 
