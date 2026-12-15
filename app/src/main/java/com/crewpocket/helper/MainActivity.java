@@ -220,7 +220,7 @@ public class MainActivity extends Activity
         statusCard.setLayoutParams(statusLp);
 
         homeOrb = new FluidBubbleView(this);
-        statusCard.addView(homeOrb, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        statusCard.addView(homeOrb, new LinearLayout.LayoutParams(dp(132), dp(132)));
 
         LinearLayout stateRow = new LinearLayout(this);
         stateRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -246,102 +246,48 @@ public class MainActivity extends Activity
         statusDetail.setPadding(dp(8), dp(5), dp(8), 0);
         statusCard.addView(statusDetail);
 
-        statusCard.setOnClickListener(v -> openFirstReadinessFix());
-        root.addView(statusCard);
-
         boolean liveActive = NativeLiveService.isCallRequested();
-        Button liveButton = new Button(this);
-        liveButton.setText(
-                liveActive
-                        ? I18n.get(this, "開啟 Crew", "Open Crew")
-                        : (!isCoreAssistantReady()
-                                ? I18n.get(this, "繼續設定", "Continue setup")
-                                : I18n.get(this, "呼叫 Crew", "Call Crew")));
-        liveButton.setCompoundDrawables(
-                CrewIcons.drawable(this, CrewIcons.VOICE, Color.WHITE, dp(20)),
-                null, null, null);
-        liveButton.setCompoundDrawablePadding(dp(8));
-        liveButton.setTextSize(15);
-        liveButton.setTypeface(Typeface.DEFAULT_BOLD);
-        liveButton.setTextColor(Color.WHITE);
-        liveButton.setAllCaps(false);
-        liveButton.setGravity(Gravity.CENTER);
-        liveButton.setBackground(CrewTheme.createGradientButton(
-                this, CrewTheme.TEAL_500, CrewTheme.INDIGO_500, 16));
-        liveButton.setOnClickListener(v -> {
+        TextView action = new TextView(this);
+        action.setText(liveActive
+                ? I18n.get(this, "點擊開啟 Crew", "Tap to open Crew")
+                : !isCoreAssistantReady()
+                    ? I18n.get(this, "點擊完成設定", "Tap to finish setup")
+                    : I18n.get(this, "點擊光球開始對話", "Tap the orb to start talking"));
+        action.setTextSize(16);
+        action.setTypeface(Typeface.DEFAULT_BOLD);
+        action.setTextColor(CrewTheme.TEAL_300);
+        action.setGravity(Gravity.CENTER);
+        action.setPadding(0, dp(14), 0, dp(4));
+        statusCard.addView(action);
+        statusCard.setContentDescription(action.getText());
+        statusCard.setFocusable(true);
+        statusCard.setOnClickListener(v -> {
             if (!NativeLiveService.isCallRequested() && !isCoreAssistantReady()) {
                 openFirstReadinessFix();
                 return;
             }
-            // Start from the visible Activity; both displays control this service.
             NativeLiveService.start(MainActivity.this);
             FloatingBubbleManager.getInstance(MainActivity.this).openAssistantFromHome(() -> {
                 if (!isFinishing()) startActivity(new Intent(MainActivity.this, NativeLiveActivity.class));
             });
         });
+        homeOrb.setOnClickListener(v -> statusCard.performClick());
+        root.addView(statusCard);
 
-        LinearLayout.LayoutParams liveLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
-        liveLp.setMargins(0, 0, 0, dp(6));
-        root.addView(liveButton, liveLp);
-
-        addSectionTitle(root, I18n.get(this, "隨身助理", "ASSISTANT"));
+        root.addView(makeSettingsOverviewRow(CrewIcons.BRAIN,
+                I18n.get(this, "我的技能", "My skills"),
+                I18n.get(this, "查看 Crew 已驗證的操作", "View verified actions"),
+                CrewTheme.TEAL_300,
+                v -> startActivity(new Intent(this, AppPlaybookActivity.class))));
+        root.addView(makeSettingsOverviewRow(CrewIcons.INSPECTOR,
+                I18n.get(this, "最近任務", "Recent tasks"),
+                I18n.get(this, "查看最近的任務結果", "Review recent task results"),
+                CrewTheme.INDIGO_400,
+                v -> startActivity(new Intent(this, AgentInspectorActivity.class)
+                        .putExtra("crew.show_recent_tasks", true))));
 
         final boolean wakeOn = AppConfig.isAlwaysOnEnabled(this);
-        String runtime = NativeLiveService.getRuntimeState();
-        String wakeDetail = wakeOn
-                ? wakeRuntimeSummary(runtime)
-                : I18n.get(
-                        this,
-                        "關閉時仍可手動開始通話",
-                        "You can still start Live manually");
-
-        root.addView(makeHomeControlRow(
-                I18n.get(this, "喚醒詞", "Wake phrase"),
-                wakeDetail,
-                wakeOn,
-                v -> {
-                    if (AppConfig.isAlwaysOnEnabled(MainActivity.this)) {
-                        NativeLiveService.disableAlwaysOn(MainActivity.this);
-                    } else {
-                        if (!hasMicrophonePermission()) {
-                            requestPermissions(
-                                    new String[]{android.Manifest.permission.RECORD_AUDIO},
-                                    991);
-                            return;
-                        }
-                        NativeLiveService.enableAlwaysOn(MainActivity.this);
-                    }
-                    pageContent.postDelayed(() -> {
-                        if (activeTab == 0) {
-                            renderHomePage();
-                            refreshServiceStatus();
-                        }
-                    }, 180L);
-                }));
-
-        FloatingBubbleManager bubbleManager = FloatingBubbleManager.getInstance(this);
-        boolean bubbleOn = bubbleManager.isBubbleShowing();
-        root.addView(makeHomeControlRow(
-                I18n.get(this, "懸浮球", "Floating bubble"),
-                bubbleOn
-                        ? I18n.get(this, "顯示於其他 App 上方", "Visible above other apps")
-                        : I18n.get(this, "點擊開啟", "Tap to enable"),
-                bubbleOn,
-                v -> {
-                    FloatingBubbleManager manager =
-                            FloatingBubbleManager.getInstance(MainActivity.this);
-                    if (manager.isBubbleShowing()) manager.hideBubble();
-                    else enableBubble();
-
-                    pageContent.postDelayed(() -> {
-                        if (activeTab == 0) {
-                            renderHomePage();
-                            refreshServiceStatus();
-                        }
-                    }, 120L);
-                }));
-
+        if (!isCoreAssistantReady() || (wakeOn && !isWakeCapabilityReady())) {
         addSectionTitle(root, I18n.get(this, "裝置能力", "DEVICE CAPABILITIES"));
 
         if (!hasGeminiKey()) {
@@ -376,7 +322,9 @@ public class MainActivity extends Activity
                     v -> fixWakeCapability());
         }
 
-        boolean accessibility = CrewAccessibilityService.isServiceRunning();
+        }
+        if (!CrewAccessibilityService.isServiceRunning()) {
+        boolean accessibility = false;
         addCapabilityRow(
                 root,
                 I18n.get(this, "螢幕操作", "Screen actions"),
@@ -392,15 +340,7 @@ public class MainActivity extends Activity
                 I18n.get(this, "關閉 ›", "Turn off ›"),
                 v -> showDisableAccessibilityDialog());
 
-        addCapabilityRow(
-                root,
-                I18n.get(this, "其他權限", "Other permissions"),
-                true,
-                phoneCapabilitiesSummary(),
-                false,
-                v -> showPhoneCapabilitiesSettings(),
-                I18n.get(this, "管理 ›", "Manage ›"),
-                v -> showPhoneCapabilitiesSettings());
+        }
 
         homeRuntimeSignature = buildHomeRuntimeSignature();
 
@@ -793,6 +733,58 @@ public class MainActivity extends Activity
         }
     }
 
+    private void addAssistantSettingsControls(LinearLayout root) {
+        final boolean wakeOn = AppConfig.isAlwaysOnEnabled(this);
+        String runtime = NativeLiveService.getRuntimeState();
+        String wakeDetail = wakeOn
+                ? wakeRuntimeSummary(runtime)
+                : I18n.get(
+                        this,
+                        "關閉時仍可手動開始通話",
+                        "You can still start Live manually");
+
+        root.addView(makeHomeControlRow(
+                I18n.get(this, "喚醒詞", "Wake phrase"),
+                wakeDetail,
+                wakeOn,
+                v -> {
+                    if (AppConfig.isAlwaysOnEnabled(MainActivity.this)) {
+                        NativeLiveService.disableAlwaysOn(MainActivity.this);
+                    } else {
+                        if (!hasMicrophonePermission()) {
+                            requestPermissions(
+                                    new String[]{android.Manifest.permission.RECORD_AUDIO},
+                                    991);
+                            return;
+                        }
+                        NativeLiveService.enableAlwaysOn(MainActivity.this);
+                    }
+                    pageContent.postDelayed(() -> {
+                        if (activeTab == 1) renderSettingsPage();
+                    }, 180L);
+                }));
+
+        FloatingBubbleManager bubbleManager = FloatingBubbleManager.getInstance(this);
+        boolean bubbleOn = bubbleManager.isBubbleShowing();
+        root.addView(makeHomeControlRow(
+                I18n.get(this, "懸浮球", "Floating bubble"),
+                bubbleOn
+                        ? I18n.get(this, "顯示於其他 App 上方", "Visible above other apps")
+                        : I18n.get(this, "點擊開啟", "Tap to enable"),
+                bubbleOn,
+                v -> {
+                    FloatingBubbleManager manager =
+                            FloatingBubbleManager.getInstance(MainActivity.this);
+                    if (manager.isBubbleShowing()) manager.hideBubble();
+                    else enableBubble();
+
+                    pageContent.postDelayed(() -> {
+                        if (activeTab == 1) renderSettingsPage();
+                    }, 120L);
+                }));
+
+    }
+
     private void renderSettingsPage() {
         pageContent.removeAllViews();
 
@@ -861,6 +853,8 @@ public class MainActivity extends Activity
                 v -> startActivity(new Intent(
                         MainActivity.this,
                         AppPlaybookActivity.class))));
+
+        addAssistantSettingsControls(pageContent);
 
         addSectionTitle(
                 pageContent,

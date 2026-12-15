@@ -2484,7 +2484,8 @@ public class FloatingBubbleManager {
         }
         if (voiceTaskDetailsButton != null) {
             boolean hasResult = lastTaskFeedback != null || (bubbleAgentActiveTask && !bubbleRecentActions.isEmpty());
-            voiceTaskDetailsButton.setVisibility(hasResult ? View.VISIBLE : View.GONE);
+            boolean advanced = voiceSettingsPanel != null && voiceSettingsPanel.getVisibility() == View.VISIBLE;
+            voiceTaskDetailsButton.setVisibility(hasResult && !advanced ? View.VISIBLE : View.GONE);
         }
         if (voiceStopAgentButton != null) {
             boolean showStop = activeTask || speaking;
@@ -2500,7 +2501,8 @@ public class FloatingBubbleManager {
         if (voiceTranscriptText == null) return;
         String display = getLiveTranscriptForDisplay();
         voiceTranscriptText.setText(display);
-        voiceTranscriptText.setVisibility(display.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean advanced = voiceSettingsPanel != null && voiceSettingsPanel.getVisibility() == View.VISIBLE;
+        voiceTranscriptText.setVisibility(display.isEmpty() || advanced ? View.GONE : View.VISIBLE);
     }
 
     /** Home uses the very same dock when the user has enabled the bubble. */
@@ -2639,9 +2641,9 @@ public class FloatingBubbleManager {
                                     1f));
 
                     voiceSettingsToggleButton = makeVoiceSettingButton();
-                    voiceSettingsToggleButton.setText("⚙");
+                    voiceSettingsToggleButton.setText("⋯");
                     voiceSettingsToggleButton.setTextSize(19);
-                    voiceSettingsToggleButton.setContentDescription("進階設定");
+                    voiceSettingsToggleButton.setContentDescription(I18n.get(context, "更多控制", "More controls"));
                     voiceSettingsToggleButton.setOnClickListener(
                             new View.OnClickListener() {
                                 @Override public void onClick(View v) {
@@ -2651,6 +2653,21 @@ public class FloatingBubbleManager {
                                                     != View.VISIBLE;
                                     voiceSettingsPanel.setVisibility(
                                             show ? View.VISIBLE : View.GONE);
+                                    // Advanced controls replace rather than extend the normal dock.
+                                    for (int i = 1; i < dock.getChildCount(); i++) {
+                                        View child = dock.getChildAt(i);
+                                        if (child != voiceSettingsPanel && child != voiceStopAgentButton) {
+                                            child.setVisibility(show ? View.GONE : View.VISIBLE);
+                                        }
+                                    }
+                                    if (!show) {
+                                        updateVoiceTelemetryUi();
+                                        updateVoiceTranscriptUi();
+                                    }
+                                    voiceSettingsToggleButton.setText(show ? "‹" : "⋯");
+                                    voiceSettingsToggleButton.setContentDescription(show
+                                            ? I18n.get(context, "返回通話控制", "Back to call controls")
+                                            : I18n.get(context, "更多控制", "More controls"));
                                     voiceSettingsPanel.requestLayout();
                                     if (voiceControlView != null) {
                                         voiceControlView.requestLayout();
@@ -2694,7 +2711,7 @@ public class FloatingBubbleManager {
                     voiceMuteButton = makeDockIconButton();
                     voiceCallButton = makeDockIconButton();
 
-                    voiceCameraButton.setContentDescription("切換相機分享");
+                    voiceCameraButton.setContentDescription(I18n.get(context, "拍照並傳送", "Take and send a photo"));
                     voiceScreenButton.setContentDescription("讓 Gemini 看目前畫面");
                     voiceMuteButton.setContentDescription("麥克風靜音或打斷 Gemini");
                     voiceCallButton.setContentDescription("開始或結束 Live 通話");
@@ -2710,7 +2727,16 @@ public class FloatingBubbleManager {
                             }
                             if (!ensureFeaturePermission(android.Manifest.permission.CAMERA,
                                     MainActivity.EXTRA_REQUEST_CAMERA)) return;
-                            NativeLiveService.toggleCameraSharing();
+                            boolean sharing = NativeLiveService.isCameraSharing();
+                            if (sharing) {
+                                NativeLiveService.toggleCameraSharing();
+                            } else {
+                                boolean started = NativeLiveService.sendCameraSnapshot();
+                                Toast.makeText(context, started
+                                        ? I18n.get(context, "正在拍照…", "Capturing photo…")
+                                        : I18n.get(context, "相機無法啟動", "Camera unavailable"),
+                                        Toast.LENGTH_SHORT).show();
+                            }
                             refreshVoiceControls();
                         }
                     });
@@ -2765,7 +2791,7 @@ public class FloatingBubbleManager {
                     callLp.setMargins(dp(3), 0, dp(3), 0);
 
                     row.addView(
-                            makeConsoleActionCell(voiceCameraButton, "相機"),
+                            makeConsoleActionCell(voiceCameraButton, I18n.get(context, "拍照", "Photo")),
                             cameraLp);
                     row.addView(
                             makeConsoleActionCell(voiceScreenButton, "看畫面"),
@@ -2997,6 +3023,30 @@ public class FloatingBubbleManager {
                     region.setOnClickListener(v -> startRegionSelection());
                     helperRow.addView(region, new LinearLayout.LayoutParams(0, dp(44), 1f));
                     voiceSettingsPanel.addView(helperRow);
+                    TextView continuousCamera = makeVoiceSettingButton();
+                    continuousCamera.setText(NativeLiveService.isCameraSharing()
+                            ? I18n.get(context, "停止持續相機分享", "Stop camera sharing")
+                            : I18n.get(context, "開始持續相機分享", "Start camera sharing"));
+                    continuousCamera.setOnClickListener(v -> {
+                        if (!NativeLiveService.isActive()) {
+                            Toast.makeText(context, I18n.get(context, "請先開始通話", "Start a call first"), Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (!NativeLiveService.isCameraSharing()
+                                && !ensureFeaturePermission(android.Manifest.permission.CAMERA, MainActivity.EXTRA_REQUEST_CAMERA)) return;
+                        NativeLiveService.toggleCameraSharing();
+                        continuousCamera.setText(NativeLiveService.isCameraSharing()
+                                ? I18n.get(context, "停止持續相機分享", "Stop camera sharing")
+                                : I18n.get(context, "開始持續相機分享", "Start camera sharing"));
+                        refreshVoiceControls();
+                    });
+                    voiceSettingsPanel.addView(continuousCamera, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
+                    TextView endCall = makeVoiceSettingButton();
+                    endCall.setText(I18n.get(context, "返回通話控制", "Back to call controls"));
+                    endCall.setOnClickListener(v -> voiceSettingsToggleButton.performClick());
+                    voiceSettingsPanel.addView(endCall, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(48)));
 
                     TextView diagnostics = makeVoiceSettingButton();
                     diagnostics.setText("文字指令與語音自檢");
@@ -3110,6 +3160,9 @@ public class FloatingBubbleManager {
 
                 if (voiceCameraButton != null) {
                     boolean isCamActive = NativeLiveService.isCameraSharing();
+                    voiceCameraButton.setContentDescription(isCamActive
+                            ? I18n.get(context, "停止相機分享", "Stop camera sharing")
+                            : I18n.get(context, "拍照並傳送", "Take and send a photo"));
                     GradientDrawable camBg = new GradientDrawable();
                     camBg.setCornerRadius(dp(16));
                     if (isCamActive) {
@@ -3239,7 +3292,8 @@ public class FloatingBubbleManager {
         }
         if (voiceSettingsToggleButton != null) {
             applyVoiceSettingStyle(voiceSettingsToggleButton, Color.parseColor("#1E293B"), Color.parseColor("#475569"), Color.parseColor("#CBD5E1"));
-            voiceSettingsToggleButton.setText("⚙");
+            voiceSettingsToggleButton.setText(voiceSettingsPanel != null
+                    && voiceSettingsPanel.getVisibility() == View.VISIBLE ? "‹" : "⋯");
         }
     }
 
