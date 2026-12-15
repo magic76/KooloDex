@@ -727,9 +727,10 @@ public class NativeLiveActivity extends Activity implements NativeLiveService.Ru
         boolean muted = active && client.isAgentMuted();
         micButton.setText(active && client.isAiSpeaking() ? I18n.get(this, "打斷回覆", "Interrupt")
                 : muted ? I18n.get(this, "🔇 已靜音", "🔇 Muted") : I18n.get(this, "🎙️ 聆聽", "🎙️ Listen"));
-        cameraButton.setEnabled(active);
-        screenButton.setEnabled(active);
-        micButton.setEnabled(active);
+        boolean ready = active && client.isSetupReady();
+        cameraButton.setEnabled(ready || NativeLiveService.isCameraSharing());
+        screenButton.setEnabled(ready);
+        micButton.setEnabled(ready);
         int inactive = Color.parseColor("#475569");
         cameraButton.setTextColor(active ? CrewTheme.TEXT_PRIMARY : inactive);
         screenButton.setTextColor(active ? CrewTheme.TEXT_PRIMARY : inactive);

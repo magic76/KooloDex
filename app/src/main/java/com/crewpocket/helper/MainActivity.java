@@ -259,7 +259,6 @@ public class MainActivity extends Activity
         action.setGravity(Gravity.CENTER);
         action.setPadding(0, dp(14), 0, dp(4));
         statusCard.addView(action);
-        statusCard.setContentDescription(action.getText());
         statusCard.setFocusable(true);
         statusCard.setOnClickListener(v -> {
             if (!NativeLiveService.isCallRequested() && !isCoreAssistantReady()) {
@@ -271,7 +270,7 @@ public class MainActivity extends Activity
                 if (!isFinishing()) startActivity(new Intent(MainActivity.this, NativeLiveActivity.class));
             });
         });
-        homeOrb.setOnClickListener(v -> statusCard.performClick());
+        homeOrb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(statusCard);
 
         root.addView(makeSettingsOverviewRow(CrewIcons.BRAIN,
@@ -287,59 +286,28 @@ public class MainActivity extends Activity
                         .putExtra("crew.show_recent_tasks", true))));
 
         final boolean wakeOn = AppConfig.isAlwaysOnEnabled(this);
-        if (!isCoreAssistantReady() || (wakeOn && !isWakeCapabilityReady())) {
-        addSectionTitle(root, I18n.get(this, "裝置能力", "DEVICE CAPABILITIES"));
-
+        if (!isCoreAssistantReady() || (wakeOn && !isWakeCapabilityReady())
+                || !CrewAccessibilityService.isServiceRunning()) {
+            addSectionTitle(root, I18n.get(this, "需要注意", "Needs attention"));
+        }
         if (!hasGeminiKey()) {
-            addCapabilityRow(
-                    root,
-                    "Gemini",
-                    false,
-                    I18n.get(this, "需要 API Key", "API key required"),
-                    true,
+            addCapabilityRow(root, "Gemini", false,
+                    I18n.get(this, "需要 API Key", "API key required"), true,
                     v -> openGeminiKeySettingsFromHome());
         }
-
         if (!hasMicrophonePermission()) {
-            addCapabilityRow(
-                    root,
-                    I18n.get(this, "麥克風", "Microphone"),
-                    false,
-                    I18n.get(this, "需要權限", "Permission required"),
-                    true,
-                    v -> requestPermissions(
-                            new String[]{android.Manifest.permission.RECORD_AUDIO},
-                            991));
+            addCapabilityRow(root, I18n.get(this, "麥克風", "Microphone"), false,
+                    I18n.get(this, "需要權限", "Permission required"), true,
+                    v -> requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 991));
         }
-
         if (wakeOn && !isWakeCapabilityReady()) {
-            addCapabilityRow(
-                    root,
-                    I18n.get(this, "背景喚醒", "Background wake"),
-                    false,
-                    wakeCapabilityDetail(),
-                    true,
-                    v -> fixWakeCapability());
-        }
-
+            addCapabilityRow(root, I18n.get(this, "背景喚醒", "Background wake"), false,
+                    wakeCapabilityDetail(), true, v -> fixWakeCapability());
         }
         if (!CrewAccessibilityService.isServiceRunning()) {
-        boolean accessibility = false;
-        addCapabilityRow(
-                root,
-                I18n.get(this, "螢幕操作", "Screen actions"),
-                accessibility,
-                accessibility
-                        ? I18n.get(this, "已授權（點擊可關閉）", "Ready (tap to turn off)")
-                        : I18n.get(
-                                this,
-                                "未啟用（選用）",
-                                "Not enabled (optional)"),
-                false,
-                v -> showAccessibilityDisclosureDialog(),
-                I18n.get(this, "關閉 ›", "Turn off ›"),
-                v -> showDisableAccessibilityDialog());
-
+            addCapabilityRow(root, I18n.get(this, "螢幕操作", "Screen actions"), false,
+                    I18n.get(this, "未啟用（選用）", "Not enabled (optional)"), false,
+                    v -> showAccessibilityDisclosureDialog());
         }
 
         homeRuntimeSignature = buildHomeRuntimeSignature();
@@ -734,36 +702,6 @@ public class MainActivity extends Activity
     }
 
     private void addAssistantSettingsControls(LinearLayout root) {
-        final boolean wakeOn = AppConfig.isAlwaysOnEnabled(this);
-        String runtime = NativeLiveService.getRuntimeState();
-        String wakeDetail = wakeOn
-                ? wakeRuntimeSummary(runtime)
-                : I18n.get(
-                        this,
-                        "關閉時仍可手動開始通話",
-                        "You can still start Live manually");
-
-        root.addView(makeHomeControlRow(
-                I18n.get(this, "喚醒詞", "Wake phrase"),
-                wakeDetail,
-                wakeOn,
-                v -> {
-                    if (AppConfig.isAlwaysOnEnabled(MainActivity.this)) {
-                        NativeLiveService.disableAlwaysOn(MainActivity.this);
-                    } else {
-                        if (!hasMicrophonePermission()) {
-                            requestPermissions(
-                                    new String[]{android.Manifest.permission.RECORD_AUDIO},
-                                    991);
-                            return;
-                        }
-                        NativeLiveService.enableAlwaysOn(MainActivity.this);
-                    }
-                    pageContent.postDelayed(() -> {
-                        if (activeTab == 1) renderSettingsPage();
-                    }, 180L);
-                }));
-
         FloatingBubbleManager bubbleManager = FloatingBubbleManager.getInstance(this);
         boolean bubbleOn = bubbleManager.isBubbleShowing();
         root.addView(makeHomeControlRow(

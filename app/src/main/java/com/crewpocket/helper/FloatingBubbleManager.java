@@ -2542,7 +2542,8 @@ public class FloatingBubbleManager {
 
         TextView caption = new TextView(context);
         caption.setText(label);
-        caption.setTextSize(9.5f);
+        button.setTag(caption);
+        caption.setTextSize(12f);
         caption.setTextColor(Color.parseColor("#D4D4D8"));
         caption.setGravity(Gravity.CENTER);
         caption.setSingleLine(true);
@@ -2725,9 +2726,9 @@ public class FloatingBubbleManager {
                                         Toast.LENGTH_SHORT).show();
                                 return;
                             }
-                            if (!ensureFeaturePermission(android.Manifest.permission.CAMERA,
-                                    MainActivity.EXTRA_REQUEST_CAMERA)) return;
                             boolean sharing = NativeLiveService.isCameraSharing();
+                            if (!sharing && !ensureFeaturePermission(android.Manifest.permission.CAMERA,
+                                    MainActivity.EXTRA_REQUEST_CAMERA)) return;
                             if (sharing) {
                                 NativeLiveService.toggleCameraSharing();
                             } else {
@@ -2752,8 +2753,8 @@ public class FloatingBubbleManager {
                             }
                             boolean sent = NativeLiveService.sendScreenSnapshot();
                             showCompactStatus(
-                                    sent ? "已送出目前畫面" : "無法取得畫面",
-                                    sent ? "Gemini 正在查看" : "請確認 Live 已連線");
+                                    sent ? I18n.get(context, "已要求查看畫面", "Screen requested") : I18n.get(context, "無法取得畫面", "Screen unavailable"),
+                                    sent ? "" : I18n.get(context, "請確認 Live 已連線", "Check the connection"));
                             refreshVoiceControls();
                         }
                     });
@@ -3163,6 +3164,10 @@ public class FloatingBubbleManager {
                     voiceCameraButton.setContentDescription(isCamActive
                             ? I18n.get(context, "停止相機分享", "Stop camera sharing")
                             : I18n.get(context, "拍照並傳送", "Take and send a photo"));
+                    if (voiceCameraButton.getTag() instanceof TextView) {
+                        ((TextView) voiceCameraButton.getTag()).setText(isCamActive
+                                ? I18n.get(context, "停相機", "Stop cam") : I18n.get(context, "拍照", "Photo"));
+                    }
                     GradientDrawable camBg = new GradientDrawable();
                     camBg.setCornerRadius(dp(16));
                     if (isCamActive) {
@@ -3206,6 +3211,12 @@ public class FloatingBubbleManager {
                         voiceCallButton.setIcon(DockIconButton.ICON_CALL_START, Color.parseColor("#A5B4FC"));
                     }
                     voiceCallButton.setBackground(callBg);
+                    voiceCallButton.setContentDescription(isLiveActive
+                            ? I18n.get(context, "結束通話", "End call") : I18n.get(context, "開始通話", "Start call"));
+                    if (voiceCallButton.getTag() instanceof TextView) {
+                        ((TextView) voiceCallButton.getTag()).setText(isLiveActive
+                                ? I18n.get(context, "掛斷", "End") : I18n.get(context, "通話", "Call"));
+                    }
                 }
                 if (voiceMuteButton != null) {
                     boolean isMuted = NativeLiveService.isAgentMuted();
@@ -3234,6 +3245,11 @@ public class FloatingBubbleManager {
                         voiceMuteButton.setIcon(DockIconButton.ICON_MIC_ACTIVE, Color.WHITE);
                     }
                     voiceMuteButton.setBackground(muteBg);
+                    String micAction = !isLiveActive ? I18n.get(context, "麥克風", "Mic")
+                            : isAiSpeaking ? I18n.get(context, "打斷", "Interrupt")
+                            : isMuted ? I18n.get(context, "恢復收音", "Unmute") : I18n.get(context, "靜音", "Mute");
+                    voiceMuteButton.setContentDescription(micAction);
+                    if (voiceMuteButton.getTag() instanceof TextView) ((TextView) voiceMuteButton.getTag()).setText(micAction);
                 }
 
                 if (voiceInterruptionButton != null) {
